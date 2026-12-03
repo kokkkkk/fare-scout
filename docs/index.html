@@ -19,18 +19,34 @@
     .btn-primary { background: var(--accent); color: #0f172a; }
     .btn-secondary { background: #334155; color: var(--text); }
     .btn-danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); padding: 6px 10px; }
+    .btn-danger:disabled { opacity: 0.45; cursor: not-allowed; }
     .route-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
     .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
     .status { font-size: 0.88rem; color: var(--accent); margin-left: 6px; }
     .preset-bar { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
     .chip { background: #0f172a; border: 1px solid var(--border); color: var(--muted); border-radius: 999px; padding: 3px 10px; font-size: 0.78rem; cursor: pointer; }
     .chip:hover { border-color: var(--accent); color: var(--text); }
+    .legs { margin-top: 16px; }
+    .leg { padding: 14px; margin: 10px 0; border: 1px solid var(--border); border-radius: 8px; }
+    .leg-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .mode-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .airport-picker { position: relative; }
+    .airport-results { position: absolute; z-index: 2; top: 100%; left: 0; right: 0; max-height: 260px; overflow-y: auto; background: #0f172a; border: 1px solid var(--border); border-radius: 8px; }
+    .airport-result { display: block; width: 100%; text-align: left; background: transparent; color: var(--text); border-radius: 0; padding: 9px 10px; }
+    .airport-result:hover { background: #334155; }
+    .airport-result:disabled { color: var(--muted); cursor: default; }
+    .airport-result small { display: block; color: var(--muted); font-weight: 400; }
+    .selected-airports { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .airport-chip { display: inline-flex; gap: 7px; align-items: center; padding: 4px 8px; border: 1px solid var(--border); border-radius: 999px; background: #0f172a; color: var(--text); font-size: 0.8rem; }
+    .airport-chip button { padding: 0 2px; background: transparent; color: var(--danger); }
+    .price-hint { margin-top: 6px; font-size: 0.76rem; color: var(--muted); line-height: 1.4; }
+    .price-hint strong { color: var(--accent); font-weight: 600; }
   </style>
 </head>
 <body>
   <div class="container">
     <h1>✈️ Fare Scout Config Editor</h1>
-    <p class="sub">Edit single trips, multiple airport choices, or ordered multi-city itineraries, then commit directly to <code>config.json</code>.</p>
+    <p class="sub">Search by city or country, select one or more matching airports, and configure single or multi-city trips. Airport suggestions use <a href="https://ourairports.com/data/" target="_blank" rel="noopener noreferrer">OurAirports</a> scheduled-service data.</p>
 
     <!-- GitHub Connection -->
     <div class="card">
@@ -59,7 +75,7 @@
       <div class="grid">
         <div>
           <label>Currency</label>
-          <select id="currency">
+          <select id="currency" onchange="renderRoutes()">
             <option value="CAD">CAD</option>
             <option value="USD">USD</option>
             <option value="EUR">EUR</option>
@@ -69,7 +85,11 @@
         </div>
         <div>
           <label>Min Data Points for 2 SD</label>
-          <input id="minPoints" type="number" min="2" value="14" />
+          <input id="minPoints" type="number" min="2" value="14" oninput="renderRoutes()" />
+        </div>
+        <div>
+          <label>Auto Fallback Discount Below Avg (%)</label>
+          <input id="fallbackDiscount" type="number" min="1" max="90" value="10" oninput="renderRoutes()" />
         </div>
       </div>
     </div>
@@ -83,24 +103,12 @@
     </div>
   </div>
 
-  <datalist id="airportList">
-    <option value="YYZ">Toronto Pearson (YYZ)</option>
-    <option value="YTZ">Toronto Billy Bishop (YTZ)</option>
-    <option value="YUL">Montreal (YUL)</option>
-    <option value="YVR">Vancouver (YVR)</option>
-    <option value="HND,NRT">Tokyo Haneda/Narita (HND,NRT)</option>
-    <option value="HKG">Hong Kong (HKG)</option>
-    <option value="TPE">Taipei Taoyuan (TPE)</option>
-    <option value="ICN">Seoul Incheon (ICN)</option>
-    <option value="BUD">Budapest (BUD)</option>
-    <option value="ZAG">Zagreb (ZAG)</option>
-    <option value="LHR,LGW">London (LHR,LGW)</option>
-    <option value="CDG">Paris (CDG)</option>
-  </datalist>
-
   <script>
     let currentSha = null;
     let routes = [];
+    let airportDirectoryPromise = null;
+    let priceHistory = {};
+    let historyLoaded = false;
 
     // Restore saved connection fields from browser localStorage
     ["owner", "repo", "token"].forEach(id => {
@@ -117,12 +125,333 @@
       el.textContent = msg;
     }
 
+    function escapeHtml(value) {
+      return String(value ?? "").replace(/[&<>"']/g, char => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      })[char]);
+    }
+
+    function airportField(routeIdx, legIdx, field, label, value) {
+      const location = legIdx === null ? "route" : `leg-${legIdx}`;
+      const id = `airport-${routeIdx}-${location}-${field}`;
+      const selected = String(Array.isArray(value) ? value.join(",") : value || "")
+        .split(",").map(code => code.trim().toUpperCase()).filter(Boolean);
+      return `<div class="airport-picker">
+        <label for="${id}">${label}</label>
+        <input id="${id}" type="search" autocomplete="off"
+          placeholder="Search city or country (e.g. Tokyo, Japan)"
+          oninput="searchAirports(${routeIdx}, ${legIdx === null ? "null" : legIdx}, '${field}')"
+          onkeydown="if(event.key==='Escape') document.getElementById('${id}-results').innerHTML=''" />
+        <div class="airport-results" id="${id}-results" role="listbox"></div>
+        <div class="selected-airports" id="${id}-selected">
+          ${selected.map(code => `<span class="airport-chip">${escapeHtml(code)}<button type="button" aria-label="Remove ${escapeHtml(code)}" onclick="removeAirport(${routeIdx}, ${legIdx === null ? "null" : legIdx}, '${field}', '${escapeHtml(code)}')">x</button></span>`).join("")}
+        </div>
+      </div>`;
+    }
+
+    function airportTarget(routeIdx, legIdx) {
+      return legIdx === null ? routes[routeIdx] : routes[routeIdx].legs[legIdx];
+    }
+
+    function normalizeSearch(value) {
+      return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    }
+
+    async function getAirportDirectory() {
+      if (!airportDirectoryPromise) {
+        airportDirectoryPromise = fetch("airports.json")
+          .then(response => {
+            if (!response.ok) throw new Error(`Airport directory request failed (HTTP ${response.status})`);
+            return response.json();
+          })
+          .catch(error => {
+            airportDirectoryPromise = null;
+            throw error;
+          });
+      }
+      return airportDirectoryPromise;
+    }
+
+    async function searchAirports(routeIdx, legIdx, field) {
+      const location = legIdx === null ? "route" : `leg-${legIdx}`;
+      const id = `airport-${routeIdx}-${location}-${field}`;
+      const input = document.getElementById(id);
+      const results = document.getElementById(`${id}-results`);
+      const query = normalizeSearch(input.value);
+      if (query.length < 2) {
+        results.innerHTML = query ? "<div class='airport-result'>Type at least 2 characters.</div>" : "";
+        return;
+      }
+
+      results.innerHTML = "<div class='airport-result'>Searching airports...</div>";
+      try {
+        const directory = await getAirportDirectory();
+        if (normalizeSearch(input.value) !== query) return;
+        const terms = query.split(" ");
+        const matches = directory.map(airport => {
+          const cityCountry = normalizeSearch(`${airport.city} ${airport.country}`);
+          const searchable = normalizeSearch(`${airport.city} ${airport.country} ${airport.name} ${airport.code} ${(airport.keywords || []).join(" ")}`);
+          if (!terms.every(term => searchable.includes(term))) return null;
+          const rank = cityCountry.startsWith(query) ? 0 :
+            normalizeSearch(airport.city).startsWith(query) ? 1 :
+            normalizeSearch(airport.country).startsWith(query) ? 2 : 3;
+          return { airport, rank };
+        }).filter(Boolean).sort((a, b) =>
+          a.rank - b.rank ||
+          a.airport.city.localeCompare(b.airport.city) ||
+          a.airport.name.localeCompare(b.airport.name)
+        );
+
+        if (normalizeSearch(input.value) !== query) return;
+        if (!matches.length) {
+          results.innerHTML = "<div class='airport-result'>No matching scheduled-service airports found.</div>";
+          return;
+        }
+        results.innerHTML = matches.slice(0, 20).map(({ airport }) => {
+          const alreadySelected = String(airportTarget(routeIdx, legIdx)[field] || "")
+            .split(",").map(code => code.trim().toUpperCase()).includes(airport.code);
+          const details = [airport.city, airport.country].filter(Boolean).join(", ");
+          return `<button type="button" class="airport-result" role="option"
+            ${alreadySelected ? "disabled" : ""}
+            onclick="selectAirport(${routeIdx}, ${legIdx === null ? "null" : legIdx}, '${field}', '${escapeHtml(airport.code)}')">
+            ${escapeHtml(airport.name)} (${escapeHtml(airport.code)})
+            <small>${escapeHtml(details)}</small>
+          </button>`;
+        }).join("") + (matches.length > 20
+          ? "<div class='airport-result'>Showing 20 results. Refine your city or country search.</div>"
+          : "");
+      } catch (error) {
+        results.innerHTML = `<div class="airport-result">${escapeHtml(error.message)}. Try again or check your connection.</div>`;
+      }
+    }
+
+    function selectAirport(routeIdx, legIdx, field, code) {
+      const target = airportTarget(routeIdx, legIdx);
+      const selected = String(target[field] || "").split(",").map(value => value.trim().toUpperCase()).filter(Boolean);
+      if (!selected.includes(code)) selected.push(code);
+      target[field] = selected.join(",");
+      const location = legIdx === null ? "route" : `leg-${legIdx}`;
+      const id = `airport-${routeIdx}-${location}-${field}`;
+      document.getElementById(`${id}-selected`).innerHTML = selected.map(value =>
+        `<span class="airport-chip">${escapeHtml(value)}<button type="button" aria-label="Remove ${escapeHtml(value)}" onclick="removeAirport(${routeIdx}, ${legIdx === null ? "null" : legIdx}, '${field}', '${escapeHtml(value)}')">x</button></span>`
+      ).join("");
+      document.getElementById(`${id}-results`).innerHTML = "";
+      document.getElementById(id).value = "";
+      document.getElementById(id).focus();
+      refreshRouteHint(routeIdx);
+    }
+
+    function removeAirport(routeIdx, legIdx, field, code) {
+      const target = airportTarget(routeIdx, legIdx);
+      target[field] = String(target[field] || "").split(",")
+        .map(value => value.trim().toUpperCase()).filter(value => value && value !== code).join(",");
+      const location = legIdx === null ? "route" : `leg-${legIdx}`;
+      const id = `airport-${routeIdx}-${location}-${field}`;
+      document.getElementById(`${id}-selected`).innerHTML = String(target[field]).split(",").filter(Boolean).map(value =>
+        `<span class="airport-chip">${escapeHtml(value)}<button type="button" aria-label="Remove ${escapeHtml(value)}" onclick="removeAirport(${routeIdx}, ${legIdx === null ? "null" : legIdx}, '${field}', '${escapeHtml(value)}')">x</button></span>`
+      ).join("");
+      refreshRouteHint(routeIdx);
+    }
+
+    function parseCsvLine(line) {
+      const cells = [];
+      let cur = "";
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (inQuotes) {
+          if (ch === '"' && line[i + 1] === '"') {
+            cur += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            cur += ch;
+          }
+        } else if (ch === '"') {
+          inQuotes = true;
+        } else if (ch === ",") {
+          cells.push(cur);
+          cur = "";
+        } else {
+          cur += ch;
+        }
+      }
+      cells.push(cur);
+      return cells;
+    }
+
+    function parseHistoryCsv(csvText) {
+      const parsed = {};
+      const lines = String(csvText || "").split(/\r?\n/).filter(line => line.trim());
+      if (lines.length < 2) return parsed;
+      const header = parseCsvLine(lines[0]).map(col => col.trim().toLowerCase());
+      const routeIdx = header.indexOf("route");
+      const priceIdx = header.indexOf("price");
+      const typicalIdx = header.indexOf("typical_low");
+      if (routeIdx === -1 || priceIdx === -1) return parsed;
+
+      for (let i = 1; i < lines.length; i++) {
+        const row = parseCsvLine(lines[i]);
+        const name = (row[routeIdx] || "").trim();
+        const price = Number(row[priceIdx]);
+        if (!name || !Number.isFinite(price) || price <= 0) continue;
+        if (!parsed[name]) parsed[name] = { prices: [], latestTypicalLow: null };
+        parsed[name].prices.push(price);
+        if (typicalIdx !== -1 && row[typicalIdx] !== undefined && row[typicalIdx].trim() !== "") {
+          const tLow = Number(row[typicalIdx]);
+          if (Number.isFinite(tLow) && tLow > 0) {
+            parsed[name].latestTypicalLow = tLow;
+          }
+        }
+      }
+      return parsed;
+    }
+
+    function splitCodes(value) {
+      const raw = Array.isArray(value) ? value.join(",") : String(value || "");
+      return raw.split(",").map(s => s.trim().toUpperCase()).filter(Boolean);
+    }
+
+    function expandedSeriesKeys(route) {
+      const baseName = (route.name || "").trim();
+      if (!baseName) return [];
+      if (Array.isArray(route.legs) && route.legs.length > 0) {
+        return [{ key: baseName, label: null }];
+      }
+      const origins = splitCodes(route.origin || route.origins);
+      const destinations = splitCodes(route.destination || route.destinations);
+      if (origins.length > 1 || destinations.length > 1) {
+        const pairs = [];
+        for (const o of origins) {
+          for (const d of destinations) {
+            pairs.push({ key: `${baseName} (${o}-${d})`, label: `${o}-${d}` });
+          }
+        }
+        return pairs.length ? pairs : [{ key: baseName, label: null }];
+      }
+      return [{ key: baseName, label: null }];
+    }
+
+    function formatSeriesTarget(entry, currency, minPoints, discountPct, manualTarget) {
+      const prices = entry.prices;
+      const n = prices.length;
+      const avg = prices.reduce((sum, p) => sum + p, 0) / n;
+
+      if (n >= minPoints) {
+        const variance = prices.reduce((sum, p) => sum + Math.pow(p - avg, 2), 0) / (n - 1);
+        const sd = Math.sqrt(variance);
+        const threshold = avg - 2 * sd;
+        return `Avg <strong>${Math.round(avg)} ${escapeHtml(currency)}</strong> (${n} checks) · 2-SD alert: <strong>&lt; ${Math.round(threshold)} ${escapeHtml(currency)}</strong>`;
+      }
+
+      if (manualTarget > 0) {
+        return `Avg <strong>${Math.round(avg)} ${escapeHtml(currency)}</strong> (${n}/${minPoints} checks) · Manual target: <strong>&le; ${Math.round(manualTarget)} ${escapeHtml(currency)}</strong>`;
+      }
+
+      if (entry.latestTypicalLow > 0) {
+        return `Avg <strong>${Math.round(avg)} ${escapeHtml(currency)}</strong> (${n}/${minPoints} checks) · Auto target: <strong>&le; ${Math.round(entry.latestTypicalLow)} ${escapeHtml(currency)}</strong> (Google typical low)`;
+      }
+
+      const autoTarget = avg * (1 - discountPct / 100);
+      return `Avg <strong>${Math.round(avg)} ${escapeHtml(currency)}</strong> (${n}/${minPoints} checks) · Auto target: <strong>&le; ${Math.round(autoTarget)} ${escapeHtml(currency)}</strong> (-${escapeHtml(discountPct)}% avg)`;
+    }
+
+    function routeTargetSummary(route) {
+      const currency = document.getElementById("currency").value || "CAD";
+      const minPoints = Math.max(2, Number(document.getElementById("minPoints").value) || 14);
+      const discountPct = Number(document.getElementById("fallbackDiscount").value) || 10;
+      const manualTarget = Number(route.fallback_target_price) > 0 ? Number(route.fallback_target_price) : 0;
+
+      const seriesList = expandedSeriesKeys(route);
+      const matched = seriesList
+        .map(({ key, label }) => ({ label, entry: priceHistory[key] }))
+        .filter(item => item.entry && item.entry.prices.length > 0);
+
+      if (matched.length > 0) {
+        return matched.map(({ label, entry }) => {
+          const prefix = label ? `${escapeHtml(label)}: ` : "";
+          return prefix + formatSeriesTarget(entry, currency, minPoints, discountPct, manualTarget);
+        }).join("<br/>");
+      }
+
+      if (manualTarget > 0) {
+        return `Manual fallback target: <strong>&le; ${Math.round(manualTarget)} ${escapeHtml(currency)}</strong> until ${minPoints} checks are collected`;
+      }
+
+      if (!historyLoaded) {
+        return `Auto: uses Google Flights typical low, else -${escapeHtml(discountPct)}% below avg (load config to view history)`;
+      }
+      return `No checks recorded yet · Auto target uses Google Flights typical low, else -${escapeHtml(discountPct)}% below avg`;
+    }
+
+    function refreshRouteHint(idx) {
+      const el = document.getElementById(`price-hint-${idx}`);
+      if (el && routes[idx]) {
+        el.innerHTML = routeTargetSummary(routes[idx]);
+      }
+    }
+
+    function updateRouteName(idx, value) {
+      routes[idx].name = value;
+      refreshRouteHint(idx);
+    }
+
+    function updateManualTarget(idx, rawValue) {
+      const trimmed = String(rawValue ?? "").trim();
+      const parsed = trimmed === "" ? null : Number(trimmed);
+      routes[idx].fallback_target_price = parsed && parsed > 0 ? parsed : null;
+      refreshRouteHint(idx);
+    }
+
     function renderRoutes() {
       const container = document.getElementById("routesContainer");
       container.innerHTML = "";
       routes.forEach((r, idx) => {
         const div = document.createElement("div");
         div.className = "card";
+        const isMultiCity = Array.isArray(r.legs) && r.legs.length > 0;
+        const itineraryFields = isMultiCity
+          ? `<div class="legs">
+              <strong>Multi-city itinerary</strong>
+              ${r.legs.map((leg, legIdx) => `
+                <div class="leg">
+                  <div class="leg-header">
+                    <strong>Flight ${legIdx + 1}</strong>
+                    <button class="btn-danger" onclick="removeLeg(${idx}, ${legIdx})" ${r.legs.length === 1 ? "disabled" : ""}>Remove</button>
+                  </div>
+                  <div class="grid">
+                    ${airportField(idx, legIdx, "origin", "From airport(s)", leg.origin)}
+                    ${airportField(idx, legIdx, "destination", "To airport(s)", leg.destination)}
+                    <div>
+                      <label>Departure date</label>
+                      <input type="date" value="${escapeHtml(leg.depart_date)}" oninput="routes[${idx}].legs[${legIdx}].depart_date = this.value" />
+                    </div>
+                  </div>
+                </div>
+              `).join("")}
+              <div class="mode-actions">
+                <button class="btn-secondary" onclick="addLeg(${idx})">+ Add flight</button>
+                <button class="btn-secondary" onclick="useSimpleRoute(${idx})">Switch to simple route</button>
+              </div>
+            </div>`
+          : `<div class="grid">
+              ${airportField(idx, null, "origin", "Origin airport(s)", r.origin || r.origins)}
+              ${airportField(idx, null, "destination", "Destination airport(s)", r.destination || r.destinations)}
+              <div>
+                <label>Depart Date</label>
+                <input type="date" value="${escapeHtml(r.depart_date)}" oninput="routes[${idx}].depart_date = this.value" />
+              </div>
+              <div>
+                <label>Return Date (blank = one-way)</label>
+                <input type="date" value="${escapeHtml(r.return_date)}" oninput="routes[${idx}].return_date = this.value" />
+              </div>
+            </div>
+            <div class="mode-actions">
+              <button class="btn-secondary" onclick="useMultiCity(${idx})">+ Add multi-city flights</button>
+            </div>`;
+        const manualValue = Number(r.fallback_target_price) > 0 ? escapeHtml(r.fallback_target_price) : "";
         div.innerHTML = `
           <div class="route-header">
             <strong>Route #${idx + 1}</strong>
@@ -131,36 +460,65 @@
           <div class="grid">
             <div>
               <label>Route Label</label>
-              <input value="${r.name || ""}" oninput="routes[${idx}].name = this.value" placeholder="Toronto to Budapest" />
+              <input value="${escapeHtml(r.name)}" oninput="updateRouteName(${idx}, this.value)" placeholder="Toronto to Budapest" />
             </div>
             <div>
-              <label>Origin Airport(s) (comma-separated)</label>
-              <input list="airportList" value="${r.origin || (r.origins || []).join(",")}" oninput="routes[${idx}].origin = this.value.toUpperCase()" placeholder="YYZ,YUL" />
-            </div>
-            <div>
-              <label>Destination Airport(s) (comma-separated)</label>
-              <input list="airportList" value="${r.destination || (r.destinations || []).join(",")}" oninput="routes[${idx}].destination = this.value.toUpperCase()" placeholder="HND,NRT" />
-            </div>
-            <div>
-              <label>Depart Date</label>
-              <input type="date" value="${r.depart_date || ""}" oninput="routes[${idx}].depart_date = this.value" />
-            </div>
-            <div>
-              <label>Return Date (blank = one-way)</label>
-              <input type="date" value="${r.return_date || ""}" oninput="routes[${idx}].return_date = this.value" />
-            </div>
-            <div>
-              <label>Fallback Target Price</label>
-              <input type="number" value="${r.fallback_target_price || ""}" oninput="routes[${idx}].fallback_target_price = Number(this.value)" placeholder="1000" />
-            </div>
-            <div style="grid-column: 1 / -1;">
-              <label>Multi-City Legs (optional JSON, each leg has origin, destination, depart_date)</label>
-              <textarea style="width:100%;min-height:88px;padding:9px 10px;border-radius:8px;border:1px solid var(--border);background:#0f172a;color:var(--text);font-family:monospace" oninput="try { routes[${idx}].legs = JSON.parse(this.value); } catch (_) {}" placeholder='[{"origin":"YYZ","destination":"HND","depart_date":"2027-04-10"},{"origin":"HND","destination":"YYZ","depart_date":"2027-04-24"}]'>${r.legs ? JSON.stringify(r.legs, null, 2).replace(/<|>/g, "") : ""}</textarea>
+              <label>Target Price Override (optional — blank = Auto)</label>
+              <input type="number" min="1" value="${manualValue}" oninput="updateManualTarget(${idx}, this.value)" placeholder="Auto" />
+              <div class="price-hint" id="price-hint-${idx}">${routeTargetSummary(r)}</div>
             </div>
           </div>
+          ${itineraryFields}
         `;
         container.appendChild(div);
       });
+    }
+
+    function useMultiCity(idx) {
+      const route = routes[idx];
+      const legs = [{
+        origin: route.origin || "",
+        destination: route.destination || "",
+        depart_date: route.depart_date || ""
+      }];
+      if (route.return_date) {
+        legs.push({
+          origin: route.destination || "",
+          destination: route.origin || "",
+          depart_date: route.return_date
+        });
+      }
+      route.legs = legs;
+      renderRoutes();
+    }
+
+    function addLeg(idx) {
+      const legs = routes[idx].legs;
+      legs.push({
+        origin: legs[legs.length - 1].destination || "",
+        destination: "",
+        depart_date: ""
+      });
+      renderRoutes();
+    }
+
+    function removeLeg(idx, legIdx) {
+      if (routes[idx].legs.length <= 1) return;
+      routes[idx].legs.splice(legIdx, 1);
+      renderRoutes();
+    }
+
+    function useSimpleRoute(idx) {
+      const route = routes[idx];
+      if (!confirm("Switch to a simple one-way or round-trip route? Additional flights will be removed.")) return;
+      const legs = route.legs;
+      route.origin = legs[0].origin || "";
+      route.destination = legs[legs.length - 1].destination || "";
+      route.depart_date = legs[0].depart_date || "";
+      if (legs.length > 1) route.return_date = legs[legs.length - 1].depart_date || "";
+      else delete route.return_date;
+      delete route.legs;
+      renderRoutes();
     }
 
     function addRoute() {
@@ -169,8 +527,7 @@
         origin: "YYZ",
         destination: "BUD",
         depart_date: "2027-06-01",
-        return_date: "2027-06-21",
-        fallback_target_price: 1000
+        return_date: "2027-06-21"
       });
       renderRoutes();
     }
@@ -186,20 +543,35 @@
       const token = document.getElementById("token").value.trim();
       if (!owner || !repo || !token) return setStatus("Enter owner, repo, and token first.", true);
 
-      setStatus("Loading config.json...");
+      setStatus("Loading config & price history...");
       try {
-        const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/config.json`, {
-          headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" }
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
+        const [configRes, historyRes] = await Promise.all([
+          fetch(`https://api.github.com/repos/${owner}/${repo}/contents/config.json`, {
+            headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" }
+          }),
+          fetch(`https://api.github.com/repos/${owner}/${repo}/contents/history.csv`, {
+            headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github.raw+json" }
+          }).catch(() => null)
+        ]);
+        if (!configRes.ok) throw new Error(`HTTP ${configRes.status}`);
+        const data = await configRes.json();
         currentSha = data.sha;
         const decoded = JSON.parse(decodeURIComponent(escape(atob(data.content.replace(/\n/g, "")))));
+
+        if (historyRes && historyRes.ok) {
+          const csvText = await historyRes.text();
+          priceHistory = parseHistoryCsv(csvText);
+        } else {
+          priceHistory = {};
+        }
+        historyLoaded = true;
+
         document.getElementById("currency").value = decoded.currency || "CAD";
         document.getElementById("minPoints").value = decoded.min_data_points_for_sd || 14;
+        document.getElementById("fallbackDiscount").value = decoded.fallback_discount_pct ?? 10;
         routes = decoded.routes || [];
         renderRoutes();
-        setStatus("Loaded config.json successfully.");
+        setStatus("Loaded config.json and price history.");
       } catch (err) {
         setStatus("Load failed: " + err.message, true);
       }
@@ -211,14 +583,37 @@
       const token = document.getElementById("token").value.trim();
       if (!owner || !repo || !token) return setStatus("Enter owner, repo, and token first.", true);
 
+      const incompleteRoute = routes.findIndex(r => {
+        if (!r.name || !r.name.trim()) return true;
+        if (r.legs && r.legs.length) {
+          return r.legs.some(leg =>
+            !leg.origin || !leg.origin.trim() ||
+            !leg.destination || !leg.destination.trim() ||
+            !leg.depart_date
+          );
+        }
+        return !(r.origin || (r.origins || []).length) ||
+          !(r.destination || (r.destinations || []).length) ||
+          !r.depart_date;
+      });
+      if (incompleteRoute !== -1) {
+        return setStatus(`Complete the route name, airports, and dates for Route #${incompleteRoute + 1}.`, true);
+      }
+
       const cleanRoutes = routes.map(r => {
         const item = {
-          name: (r.name || "").trim(),
-          fallback_target_price: Number(r.fallback_target_price) || 0
+          name: (r.name || "").trim()
         };
+        if (Number(r.fallback_target_price) > 0) {
+          item.fallback_target_price = Number(r.fallback_target_price);
+        }
 
         if (r.legs && r.legs.length) {
-          item.legs = r.legs;
+          item.legs = r.legs.map(leg => ({
+            origin: leg.origin.trim().toUpperCase(),
+            destination: leg.destination.trim().toUpperCase(),
+            depart_date: leg.depart_date
+          }));
         } else {
           item.origin = (r.origin || (r.origins || []).join(",")).trim().toUpperCase();
           item.destination = (r.destination || (r.destinations || []).join(",")).trim().toUpperCase();
@@ -231,6 +626,7 @@
       const payload = {
         currency: document.getElementById("currency").value,
         min_data_points_for_sd: Number(document.getElementById("minPoints").value) || 14,
+        fallback_discount_pct: Number(document.getElementById("fallbackDiscount").value) || 10,
         routes: cleanRoutes
       };
 

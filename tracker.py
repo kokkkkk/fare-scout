@@ -3,6 +3,7 @@ import json
 import os
 import smtplib
 import statistics
+from dataclasses import dataclass
 from itertools import product
 from datetime import datetime, timezone
 from email.mime.text import MIMEText
@@ -11,9 +12,18 @@ import requests
 
 CONFIG_FILE = "config.json"
 HISTORY_FILE = "history.csv"
+HISTORY_COLUMNS = ["timestamp", "route", "price", "typical_low"]
 
 
-def fetch_lowest_price(route: dict, currency: str = "CAD") -> Optional[float]:
+@dataclass
+class FlightQuote:
+    lowest_price: float
+    typical_low: Optional[float] = None
+    typical_high: Optional[float] = None
+    price_level: Optional[str] = None
+
+
+def fetch_lowest_price(route: dict, currency: str = "CAD") -> Optional[FlightQuote]:
     api_key = os.environ.get("SERPAPI_KEY")
     if not api_key:
         print("[Error] Missing SERPAPI_KEY environment variable")
@@ -56,7 +66,31 @@ def fetch_lowest_price(route: dict, currency: str = "CAD") -> Optional[float]:
     return fetch_from_serpapi(route, params)
 
 
-def fetch_from_serpapi(route: dict, params: dict) -> Optional[float]:
+def extract_price_insights(data: dict) -> tuple[Optional[float], Optional[float], Optional[str]]:
+    insights = data.get("price_insights")
+    if not isinstance(insights, dict):
+        return None, None, None
+
+    typical_low: Optional[float] = None
+    typical_high: Optional[float] = None
+    typical_range = insights.get("typical_price_range")
+    if isinstance(typical_range, list) and len(typical_range) >= 1:
+        low = typical_range[0]
+        if isinstance(low, (int, float)) and low > 0:
+            typical_low = float(low)
+        if len(typical_range) >= 2:
+            high = typical_range[1]
+            if isinstance(high, (int, float)) and high > 0:
+                typical_high = float(high)
+
+    price_level = insights.get("price_level")
+    if not isinstance(price_level, str) or not price_level.strip():
+        price_level = None
+
+    return typical_low, typical_high, price_level
+
+
+def fetch_from_serpapi(route: dict, params: dict) -> Optional[FlightQuote]:
     try:
         resp = requests.get("https://serpapi.com/search", params=params, timeout=30)
         resp.raise_for_status()
@@ -73,8 +107,27 @@ def fetch_from_serpapi(route: dict, params: dict) -> Optional[float]:
                 if isinstance(price, (int, float)) and price > 0:
                     candidates.append(float(price))
 
-        print(f"[Debug] {route['name']}: found {len(candidates)} priced itineraries")
-        return min(candidates) if candidates else None
+        if not candidates:
+            print(f"[Debug] {route['name']}: found 0 priced itineraries")
+            return None
+
+        lowest_price = min(candidates)
+        typical_low, typical_high, price_level = extract_price_insights(data)
+        if typical_low is not None:
+            range_str = f"{typical_low:.0f}-{typical_high:.0f}" if typical_high is not None else f"{typical_low:.0f}"
+            print(
+                f"[Debug] {route['name']}: found {len(candidates)} priced itineraries "
+                f"(lowest={lowest_price:.0f}, typical={range_str}, level={price_level or 'n/a'})"
+            )
+        else:
+            print(f"[Debug] {route['name']}: found {len(candidates)} priced itineraries (lowest={lowest_price:.0f})")
+
+        return FlightQuote(
+            lowest_price=lowest_price,
+            typical_low=typical_low,
+            typical_high=typical_high,
+            price_level=price_level,
+        )
     except Exception as e:
         print(f"[Error] {route['name']}: {type(e).__name__}: {e}")
         return None
@@ -121,13 +174,112 @@ def load_history() -> dict[str, list[float]]:
     return history
 
 
-def append_history(route_name: str, price: float):
-    file_exists = os.path.exists(HISTORY_FILE)
+def append_history(route_name: str, price: float, typical_low: Optional[float] = None):
+    file_exists = os.path.exists(HISTORY_FILE) and os.path.getsize(HISTORY_FILE) > 0
+    if file_exists:
+        with open(HISTORY_FILE, mode="r", newline="", encoding="utf-8") as f:
+            rows = list(csv.reader(f))
+        if rows and rows[0] == ["timestamp", "route", "price"]:
+            upgraded = [HISTORY_COLUMNS] + [row + [""] * (len(HISTORY_COLUMNS) - len(row)) for row in rows[1:]]
+            with open(HISTORY_FILE, mode="w", newline="", encoding="utf-8") as f:
+                csv.writer(f).writerows(upgraded)
+
     with open(HISTORY_FILE, mode="a", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         if not file_exists:
-            writer.writerow(["timestamp", "route", "price"])
-        writer.writerow([datetime.now(timezone.utc).isoformat(), route_name, price])
+            writer.writerow(HISTORY_COLUMNS)
+        writer.writerow([
+            datetime.now(timezone.utc).isoformat(),
+            route_name,
+            price,
+            "" if typical_low is None else typical_low,
+        ])
+
+
+def evaluate_alert(
+    route: dict,
+    quote: FlightQuote,
+    past_prices: list[float],
+    currency: str,
+    min_points: int,
+    fallback_discount_pct: float = 10.0,
+) -> Optional[str]:
+    name = route["name"]
+    price = quote.lowest_price
+    route_currency = route.get("currency", currency)
+
+    if route.get("legs"):
+        dates = " -> ".join(leg["depart_date"] for leg in route["legs"])
+    else:
+        dates = f"{route['depart_date']} -> {route.get('return_date', 'One-way')}"
+
+    if len(past_prices) >= min_points:
+        mean = statistics.mean(past_prices)
+        sd = statistics.stdev(past_prices)
+        threshold = mean - 2 * sd
+        print(
+            f"[Info] {name}: {price:.0f} {route_currency} vs 2-SD threshold {threshold:.0f} "
+            f"(mean={mean:.0f}, sd={sd:.0f}, n={len(past_prices)})"
+        )
+        if price < threshold:
+            return (
+                f"🔥 {name}\n"
+                f"Current price: {price:.0f} {route_currency} (below Mean {mean:.0f} - 2 SD = {threshold:.0f})\n"
+                f"Dates: {dates}\n"
+            )
+        return None
+
+    raw_manual = route.get("fallback_target_price")
+    manual_target = float(raw_manual) if isinstance(raw_manual, (int, float)) and raw_manual > 0 else None
+
+    if manual_target is not None:
+        print(f"[Info] {name}: {price:.0f} {route_currency} vs manual target {manual_target:.0f}")
+        if price <= manual_target:
+            return (
+                f"🎯 {name}\n"
+                f"Current price: {price:.0f} {route_currency} (at or below manual target {manual_target:.0f})\n"
+                f"Dates: {dates}\n"
+            )
+        return None
+
+    if quote.typical_low is not None:
+        target = quote.typical_low
+        range_label = (
+            f"{quote.typical_low:.0f}-{quote.typical_high:.0f}"
+            if quote.typical_high is not None
+            else f"{quote.typical_low:.0f}"
+        )
+        print(
+            f"[Info] {name}: {price:.0f} {route_currency} vs Google Flights typical low {target:.0f} "
+            f"(typical range: {range_label})"
+        )
+        if price <= target:
+            return (
+                f"🎯 {name}\n"
+                f"Current price: {price:.0f} {route_currency} "
+                f"(at or below Google Flights typical low {target:.0f}; typical range {range_label})\n"
+                f"Dates: {dates}\n"
+            )
+        return None
+
+    if past_prices:
+        avg_price = statistics.mean(past_prices)
+        target = avg_price * (1.0 - fallback_discount_pct / 100.0)
+        print(
+            f"[Info] {name}: {price:.0f} {route_currency} vs auto target {target:.0f} "
+            f"({fallback_discount_pct:g}% below avg {avg_price:.0f} from {len(past_prices)} check(s))"
+        )
+        if price <= target:
+            return (
+                f"🎯 {name}\n"
+                f"Current price: {price:.0f} {route_currency} "
+                f"(at or below auto target {target:.0f}, {fallback_discount_pct:g}% below avg {avg_price:.0f})\n"
+                f"Dates: {dates}\n"
+            )
+        return None
+
+    print(f"[Info] {name}: recorded baseline price {price:.0f} {route_currency} (1/{min_points} checks collected)")
+    return None
 
 
 def send_email(subject: str, body: str):
@@ -150,41 +302,32 @@ def main():
         config = json.load(f)
 
     currency = config.get("currency", "CAD")
-    min_points = config.get("min_data_points_for_sd", 14)
+    min_points = max(2, int(config.get("min_data_points_for_sd", 14)))
+    fallback_discount_pct = float(config.get("fallback_discount_pct", 10))
     history = load_history()
     alerts = []
 
     for configured_route in config.get("routes", []):
         for route in expand_routes(configured_route):
             name = route["name"]
-            price = fetch_lowest_price(route, currency=currency)
-            if price is None:
+            quote = fetch_lowest_price(route, currency=currency)
+            if quote is None:
                 continue
 
-            past_prices = history.get(name, [])
-            append_history(name, price)
+            past_prices = list(history.get(name, []))
+            append_history(name, quote.lowest_price, quote.typical_low)
+            history.setdefault(name, []).append(quote.lowest_price)
 
-            if route.get("legs"):
-                dates = " -> ".join(leg["depart_date"] for leg in route["legs"])
-            else:
-                dates = f"{route['depart_date']} -> {route.get('return_date', 'One-way')}"
-
-            if len(past_prices) >= min_points:
-                mean = statistics.mean(past_prices)
-                sd = statistics.stdev(past_prices)
-                threshold = mean - 2 * sd
-                if price < threshold:
-                    alerts.append(
-                        f"🔥 {name}\n"
-                        f"Current price: {price:.0f} {currency} (below Mean {mean:.0f} - 2 SD = {threshold:.0f})\n"
-                        f"Dates: {dates}\n"
-                    )
-            elif route.get("fallback_target_price") and price <= route["fallback_target_price"]:
-                alerts.append(
-                    f"🎯 {name}\n"
-                    f"Current price: {price:.0f} {currency} (at or below target {route['fallback_target_price']})\n"
-                    f"Dates: {dates}\n"
-                )
+            alert = evaluate_alert(
+                route=route,
+                quote=quote,
+                past_prices=past_prices,
+                currency=currency,
+                min_points=min_points,
+                fallback_discount_pct=fallback_discount_pct,
+            )
+            if alert:
+                alerts.append(alert)
 
     if alerts:
         send_email(

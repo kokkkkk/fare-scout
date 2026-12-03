@@ -1,13 +1,13 @@
 {
   "currency": "CAD",
   "min_data_points_for_sd": 14,
+  "fallback_discount_pct": 10,
   "routes": [
     {
       "name": "Toronto to Europe",
       "origin": "YYZ",
       "destination": "HND,NRT",
       "depart_date": "2027-04-10",
-      "fallback_target_price": 1100,
       "return_date": "2027-04-24"
     },
     {
@@ -15,7 +15,6 @@
       "origin": "YYZ",
       "destination": "BUD",
       "depart_date": "2027-06-01",
-      "fallback_target_price": 900,
       "return_date": "2027-06-21"
     }
   ]
