@@ -2,28 +2,123 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-api-key, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-api-key, content-type, mcp-session-id, mcp-protocol-version",
   "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+  "Access-Control-Expose-Headers": "WWW-Authenticate, Mcp-Session-Id",
 };
 
-function jsonResponse(body: unknown, status = 200): Response {
+function jsonResponse(body: unknown, status = 200, extraHeaders: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body, null, 2), {
     status,
     headers: {
       ...CORS_HEADERS,
       "Content-Type": "application/json; charset=utf-8",
+      ...extraHeaders,
     },
   });
 }
+
+function buildProtectedResourceMetadata(baseServerUrl: string, supabaseUrl: string) {
+  return {
+    resource: baseServerUrl,
+    authorization_servers: [`${supabaseUrl.replace(/\/$/, "")}/auth/v1`],
+    bearer_methods_supported: ["header"],
+    scopes_supported: ["openid", "email", "profile"],
+  };
+}
+
+function unauthorizedResponse(baseServerUrl: string): Response {
+  const resourceMetadataUrl = `${baseServerUrl}/.well-known/oauth-protected-resource`;
+  return jsonResponse(
+    { error: "Unauthorized. Authenticate via OAuth 2.1 or Bearer API key." },
+    401,
+    {
+      "WWW-Authenticate": `Bearer realm="fare-scout", resource_metadata="${resourceMetadataUrl}"`,
+    }
+  );
+}
+
+const MCP_TOOLS = [
+  {
+    name: "list_routes",
+    description:
+      "List all of the user's tracked flight routes with live latest prices, historical averages, auto-estimated train/bus/ferry add-ons, reference flights, cheapest flexible dates, and direct Google Flights booking URLs.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "get_deals",
+    description:
+      "Return routes currently at or below their alert target, ready for booking. Always show the exact flight details, total price, and Google Flights URL to the user and ask for explicit approval before purchasing.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "create_route",
+    description:
+      "Add a new flight route to Fare Scout (exact dates, flexible date range via depart_date_end + trip_days, or multi-city via legs, plus optional extra_legs for train/bus/ferry).",
+    inputSchema: {
+      type: "object",
+      required: ["name"],
+      properties: {
+        name: { type: "string", description: "Trip label, e.g. Toronto to Tokyo" },
+        origin: { type: "string", description: "Origin IATA airport code(s), comma-separated, e.g. YYZ" },
+        destination: { type: "string", description: "Destination IATA airport code(s), comma-separated, e.g. HND,NRT" },
+        depart_date: { type: "string", description: "Exact departure date or earliest depart date (YYYY-MM-DD)" },
+        return_date: { type: "string", description: "Exact return date (YYYY-MM-DD); omit for one-way or flexible range" },
+        depart_date_end: { type: "string", description: "Latest depart date for flexible date range search (YYYY-MM-DD)" },
+        trip_days: { type: "integer", description: "Trip length in days for flexible round-trip range search" },
+        legs: {
+          type: "array",
+          description: "Ordered legs for multi-city open-jaw itineraries",
+          items: {
+            type: "object",
+            required: ["origin", "destination", "depart_date"],
+            properties: {
+              origin: { type: "string" },
+              destination: { type: "string" },
+              depart_date: { type: "string" },
+            },
+          },
+        },
+        extra_legs: {
+          type: "array",
+          description: "Optional train/bus/ferry legs to include in total trip cost",
+          items: {
+            type: "object",
+            properties: {
+              mode: { type: "string", enum: ["train", "bus", "ferry", "regional flight"] },
+              from: { type: "string" },
+              to: { type: "string" },
+              round_trip: { type: "boolean" },
+              price: { type: "number" },
+              url: { type: "string" },
+            },
+          },
+        },
+        fallback_target_price: { type: "number", description: "Optional manual max price alert (omit for Auto)" },
+      },
+    },
+  },
+  {
+    name: "delete_route",
+    description: "Remove a tracked route by its route ID.",
+    inputSchema: {
+      type: "object",
+      required: ["id"],
+      properties: {
+        id: { type: "string", description: "UUID of the route to delete" },
+      },
+    },
+  },
+];
 
 function buildOpenApiSpec(serverUrl: string) {
   return {
     openapi: "3.1.0",
     info: {
       title: "Fare Scout Connector API",
-      version: "1.0.0",
+      version: "1.1.0",
       description:
-        "Track flight prices (exact dates, flexible date ranges, multi-city) and combined train/bus/ferry trip costs. Use getDeals or listRoutes to inspect live prices and Google Flights booking links, and createRoute to track new trips.",
+        "Track flight prices (exact dates, flexible date ranges, multi-city) and combined train/bus/ferry trip costs. Supports both standard OAuth 2.1 (MCP Streamable HTTP) and Bearer API keys.",
     },
     servers: [{ url: serverUrl, description: "Fare Scout Production Connector" }],
     security: [{ bearerAuth: [] }],
@@ -32,93 +127,24 @@ function buildOpenApiSpec(serverUrl: string) {
         bearerAuth: {
           type: "http",
           scheme: "bearer",
-          description: "Personal Fare Scout Connector API key (starts with fs_). Generate one in Fare Scout -> Routes & Settings.",
-        },
-      },
-      schemas: {
-        MultiCityLeg: {
-          type: "object",
-          required: ["origin", "destination", "depart_date"],
-          properties: {
-            origin: { type: "string", description: "Origin IATA airport code(s), e.g. YYZ" },
-            destination: { type: "string", description: "Destination IATA airport code(s), e.g. IST" },
-            depart_date: { type: "string", format: "date", description: "YYYY-MM-DD" },
-          },
-        },
-        ExtraLeg: {
-          type: "object",
-          properties: {
-            mode: { type: "string", enum: ["train", "bus", "ferry", "regional flight"], default: "train" },
-            from: { type: "string", description: "Departure city or station, e.g. Winnipeg" },
-            to: { type: "string", description: "Arrival city or station, e.g. Churchill" },
-            round_trip: { type: "boolean", default: true },
-            price: { type: "number", nullable: true, description: "Optional manual price; omit for auto-estimate" },
-            url: { type: "string", nullable: true, description: "Optional booking URL" },
-          },
-        },
-        CreateRouteInput: {
-          type: "object",
-          required: ["name"],
-          properties: {
-            name: { type: "string", description: "Human-friendly trip label, e.g. Toronto to Tokyo" },
-            origin: { type: "string", description: "Origin IATA code(s), comma-separated (for simple or flexible routes), e.g. YYZ" },
-            destination: { type: "string", description: "Destination IATA code(s), comma-separated, e.g. HND,NRT" },
-            depart_date: { type: "string", format: "date", description: "Exact departure date or earliest departure date (YYYY-MM-DD)" },
-            return_date: { type: "string", format: "date", nullable: true, description: "Exact return date (omit for one-way or flexible date range)" },
-            depart_date_end: { type: "string", format: "date", nullable: true, description: "Latest departure date for flexible date range search" },
-            trip_days: { type: "integer", nullable: true, description: "Trip length in days for flexible round-trip range search" },
-            legs: { type: "array", items: { $ref: "#/components/schemas/MultiCityLeg" }, nullable: true, description: "Ordered legs for multi-city open-jaw trips" },
-            extra_legs: { type: "array", items: { $ref: "#/components/schemas/ExtraLeg" }, nullable: true, description: "Optional train/bus/ferry legs to include in total trip cost" },
-            fallback_target_price: { type: "number", nullable: true, description: "Optional manual max price alert (omit for automatic target)" },
-          },
+          description: "OAuth 2.1 access token or Fare Scout Connector API key (fs_...).",
         },
       },
     },
     paths: {
       "/routes": {
-        get: {
-          operationId: "listRoutes",
-          summary: "List all tracked routes with live prices, history stats, and booking links",
-          responses: {
-            "200": { description: "User settings and enriched routes list" },
-            "401": { description: "Missing or invalid Connector API key" },
-          },
-        },
-        post: {
-          operationId: "createRoute",
-          summary: "Add a new flight route (exact dates, flexible range, or multi-city) to track",
-          requestBody: {
-            required: true,
-            content: { "application/json": { schema: { $ref: "#/components/schemas/CreateRouteInput" } } },
-          },
-          responses: {
-            "201": { description: "Created route" },
-            "400": { description: "Invalid route payload" },
-            "401": { description: "Missing or invalid Connector API key" },
-          },
-        },
+        get: { operationId: "listRoutes", summary: "List all tracked routes with live prices and booking links", responses: { "200": { description: "OK" } } },
+        post: { operationId: "createRoute", summary: "Add a new flight route to track", responses: { "201": { description: "Created" } } },
       },
       "/deals": {
-        get: {
-          operationId: "getDeals",
-          summary: "Get routes currently at or below their deal alert target, ready for booking",
-          responses: {
-            "200": { description: "Triggered deals with exact flight numbers and Google Flights booking URLs" },
-            "401": { description: "Missing or invalid Connector API key" },
-          },
-        },
+        get: { operationId: "getDeals", summary: "Get routes currently at or below their alert target", responses: { "200": { description: "OK" } } },
       },
       "/routes/{id}": {
         delete: {
           operationId: "deleteRoute",
           summary: "Remove a tracked route by ID",
-          parameters: [
-            { name: "id", in: "path", required: true, schema: { type: "string" } },
-          ],
-          responses: {
-            "200": { description: "Route deleted" },
-            "401": { description: "Missing or invalid Connector API key" },
-          },
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          responses: { "200": { description: "Deleted" } },
         },
       },
     },
@@ -200,12 +226,45 @@ async function authenticate(req: Request): Promise<Record<string, unknown> | nul
     : apiKeyHeader.trim();
   if (!token) return null;
 
-  const res = await sbRest(
-    `user_settings?connector_api_key=eq.${encodeURIComponent(token)}&select=*&limit=1`
+  // 1. Static per-user Connector API key (fs_...)
+  if (token.startsWith("fs_")) {
+    const res = await sbRest(
+      `user_settings?connector_api_key=eq.${encodeURIComponent(token)}&select=*&limit=1`
+    );
+    if (!res.ok) return null;
+    const rows = await res.json();
+    return Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
+  }
+
+  // 2. Standard OAuth 2.1 / Supabase Auth Bearer JWT
+  const supabaseUrl = Deno.env.get("SUPABASE_URL")!.replace(/\/$/, "");
+  const anonOrService = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const userRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
+    headers: {
+      apikey: anonOrService,
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  if (!userRes.ok) return null;
+  const authUser = await userRes.json();
+  if (!authUser || !authUser.id) return null;
+
+  const settingsRes = await sbRest(
+    `user_settings?user_id=eq.${encodeURIComponent(authUser.id)}&select=*&limit=1`
   );
-  if (!res.ok) return null;
-  const rows = await res.json();
-  return Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
+  if (settingsRes.ok) {
+    const rows = await settingsRes.json();
+    if (Array.isArray(rows) && rows.length > 0) return rows[0];
+  }
+
+  // Return default settings context for newly signed-in OAuth user
+  return {
+    user_id: authUser.id,
+    alert_email: authUser.email || "",
+    currency: "CAD",
+    min_data_points_for_sd: 14,
+    fallback_discount_pct: 10,
+  };
 }
 
 async function loadEnrichedRoutes(userSettings: Record<string, unknown>) {
@@ -329,29 +388,178 @@ async function loadEnrichedRoutes(userSettings: Record<string, unknown>) {
   return enriched;
 }
 
+async function createRouteForUser(userSettings: Record<string, unknown>, body: Record<string, unknown>) {
+  const name = String(body.name || "").trim();
+  const isMulti = Array.isArray(body.legs) && body.legs.length > 0;
+  const isRange = !isMulti && Boolean(body.depart_date_end);
+
+  if (!name) throw new Error("Missing required field: name");
+  if (!isMulti && (!body.origin || !body.destination || !body.depart_date)) {
+    throw new Error("Simple/range routes require origin, destination, and depart_date");
+  }
+
+  const payload = {
+    user_id: userSettings.user_id,
+    name,
+    origin: isMulti ? null : splitCodes(body.origin).join(","),
+    destination: isMulti ? null : splitCodes(body.destination).join(","),
+    depart_date: isMulti ? null : String(body.depart_date).trim(),
+    depart_date_end: isRange ? String(body.depart_date_end).trim() : null,
+    trip_days: isRange && Number(body.trip_days) > 0 ? Math.round(Number(body.trip_days)) : null,
+    return_date: isMulti || isRange ? null : (body.return_date ? String(body.return_date).trim() : null),
+    legs: isMulti ? body.legs : null,
+    extra_legs: Array.isArray(body.extra_legs) && body.extra_legs.length ? body.extra_legs : null,
+    fallback_target_price: Number(body.fallback_target_price) > 0 ? Number(body.fallback_target_price) : null,
+    updated_at: new Date().toISOString(),
+  };
+
+  const insertRes = await sbRest("routes", {
+    method: "POST",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify(payload),
+  });
+  if (!insertRes.ok) {
+    const errText = await insertRes.text();
+    throw new Error(`Insert failed: ${errText}`);
+  }
+  const created = await insertRes.json();
+  return Array.isArray(created) ? created[0] : created;
+}
+
+async function deleteRouteForUser(userSettings: Record<string, unknown>, routeId: string) {
+  if (!routeId) throw new Error("Missing route id");
+  const delRes = await sbRest(
+    `routes?id=eq.${encodeURIComponent(routeId)}&user_id=eq.${encodeURIComponent(String(userSettings.user_id))}`,
+    { method: "DELETE" }
+  );
+  if (!delRes.ok) throw new Error(`Delete failed (HTTP ${delRes.status})`);
+  return { deleted: true, id: routeId };
+}
+
+async function handleMcpRpc(rpc: Record<string, unknown>, userSettings: Record<string, unknown>): Promise<Response> {
+  const id = rpc.id ?? null;
+  const method = String(rpc.method || "");
+  const params = (rpc.params && typeof rpc.params === "object" ? rpc.params : {}) as Record<string, unknown>;
+
+  if (method === "notifications/initialized") {
+    return new Response(null, { status: 202, headers: CORS_HEADERS });
+  }
+
+  if (method === "ping") {
+    return jsonResponse({ jsonrpc: "2.0", id, result: {} });
+  }
+
+  if (method === "initialize") {
+    return jsonResponse({
+      jsonrpc: "2.0",
+      id,
+      result: {
+        protocolVersion: String(params.protocolVersion || "2025-03-26"),
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: "fare-scout", version: "1.1.0" },
+      },
+    });
+  }
+
+  if (method === "tools/list") {
+    return jsonResponse({
+      jsonrpc: "2.0",
+      id,
+      result: { tools: MCP_TOOLS },
+    });
+  }
+
+  if (method === "tools/call") {
+    const toolName = String(params.name || "");
+    const args = (params.arguments && typeof params.arguments === "object" ? params.arguments : {}) as Record<string, unknown>;
+
+    try {
+      let resultData: unknown;
+      if (toolName === "list_routes") {
+        const routes = await loadEnrichedRoutes(userSettings);
+        resultData = { currency: userSettings.currency || "CAD", routes };
+      } else if (toolName === "get_deals") {
+        const routes = await loadEnrichedRoutes(userSettings);
+        const deals = routes.filter((r) => r.is_deal);
+        resultData = {
+          currency: userSettings.currency || "CAD",
+          deals_count: deals.length,
+          deals,
+          all_routes_count: routes.length,
+          booking_guidance:
+            "Always show exact flight details, total price, and Google Flights URL to the user and ask for explicit approval before purchasing.",
+        };
+      } else if (toolName === "create_route") {
+        const route = await createRouteForUser(userSettings, args);
+        resultData = { route };
+      } else if (toolName === "delete_route") {
+        resultData = await deleteRouteForUser(userSettings, String(args.id || ""));
+      } else {
+        return jsonResponse({
+          jsonrpc: "2.0",
+          id,
+          error: { code: -32601, message: `Unknown tool: ${toolName}` },
+        });
+      }
+
+      return jsonResponse({
+        jsonrpc: "2.0",
+        id,
+        result: {
+          content: [{ type: "text", text: JSON.stringify(resultData, null, 2) }],
+          isError: false,
+        },
+      });
+    } catch (err) {
+      return jsonResponse({
+        jsonrpc: "2.0",
+        id,
+        result: {
+          content: [{ type: "text", text: err instanceof Error ? err.message : String(err) }],
+          isError: true,
+        },
+      });
+    }
+  }
+
+  return jsonResponse({
+    jsonrpc: "2.0",
+    id,
+    error: { code: -32601, message: `Method not found: ${method}` },
+  });
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: CORS_HEADERS });
   }
 
   const url = new URL(req.url);
-  // Normalize path whether invoked as /fare-scout-connector/... or /...
+  const supabaseUrl = (Deno.env.get("SUPABASE_URL") || url.origin).replace(/^http:\/\//, "https://").replace(/\/$/, "");
   const rawPath = url.pathname.replace(/^\/functions\/v1/, "").replace(/^\/fare-scout-connector/, "") || "/";
-  const baseServerUrl = `${url.origin}/functions/v1/fare-scout-connector`;
+  const baseServerUrl = `${supabaseUrl}/functions/v1/fare-scout-connector`;
 
+  // Public discovery endpoints (OAuth 2.1 RFC 9728 + OpenAPI)
+  if (req.method === "GET" && rawPath.startsWith("/.well-known/oauth-protected-resource")) {
+    return jsonResponse(buildProtectedResourceMetadata(baseServerUrl, supabaseUrl));
+  }
   if (req.method === "GET" && (rawPath === "/" || rawPath === "/openapi.json")) {
     return jsonResponse(buildOpenApiSpec(baseServerUrl));
   }
 
   const userSettings = await authenticate(req);
   if (!userSettings) {
-    return jsonResponse(
-      { error: "Unauthorized. Provide your Fare Scout Connector API key via 'Authorization: Bearer fs_...'." },
-      401
-    );
+    return unauthorizedResponse(baseServerUrl);
   }
 
   try {
+    // MCP Streamable HTTP JSON-RPC endpoint (POST / or POST /mcp)
+    if (req.method === "POST" && (rawPath === "/" || rawPath === "/mcp")) {
+      const rpc = await req.json();
+      return await handleMcpRpc(rpc, userSettings);
+    }
+
+    // Standard REST / OpenAPI endpoints
     if (req.method === "GET" && rawPath === "/routes") {
       const routes = await loadEnrichedRoutes(userSettings);
       return jsonResponse({
@@ -376,55 +584,17 @@ Deno.serve(async (req: Request) => {
 
     if (req.method === "POST" && rawPath === "/routes") {
       const body = await req.json();
-      const name = String(body.name || "").trim();
-      const isMulti = Array.isArray(body.legs) && body.legs.length > 0;
-      const isRange = !isMulti && Boolean(body.depart_date_end);
-
-      if (!name) return jsonResponse({ error: "Missing required field: name" }, 400);
-      if (!isMulti && (!body.origin || !body.destination || !body.depart_date)) {
-        return jsonResponse({ error: "Simple/range routes require origin, destination, and depart_date" }, 400);
-      }
-
-      const payload = {
-        user_id: userSettings.user_id,
-        name,
-        origin: isMulti ? null : splitCodes(body.origin).join(","),
-        destination: isMulti ? null : splitCodes(body.destination).join(","),
-        depart_date: isMulti ? null : String(body.depart_date).trim(),
-        depart_date_end: isRange ? String(body.depart_date_end).trim() : null,
-        trip_days: isRange && Number(body.trip_days) > 0 ? Math.round(Number(body.trip_days)) : null,
-        return_date: isMulti || isRange ? null : (body.return_date ? String(body.return_date).trim() : null),
-        legs: isMulti ? body.legs : null,
-        extra_legs: Array.isArray(body.extra_legs) && body.extra_legs.length ? body.extra_legs : null,
-        fallback_target_price: Number(body.fallback_target_price) > 0 ? Number(body.fallback_target_price) : null,
-        updated_at: new Date().toISOString(),
-      };
-
-      const insertRes = await sbRest("routes", {
-        method: "POST",
-        headers: { Prefer: "return=representation" },
-        body: JSON.stringify(payload),
-      });
-      if (!insertRes.ok) {
-        const errText = await insertRes.text();
-        return jsonResponse({ error: `Insert failed: ${errText}` }, 400);
-      }
-      const created = await insertRes.json();
-      return jsonResponse({ route: Array.isArray(created) ? created[0] : created }, 201);
+      const created = await createRouteForUser(userSettings, body);
+      return jsonResponse({ route: created }, 201);
     }
 
     if (req.method === "DELETE" && rawPath.startsWith("/routes/")) {
       const routeId = decodeURIComponent(rawPath.slice("/routes/".length)).trim();
-      if (!routeId) return jsonResponse({ error: "Missing route id" }, 400);
-      const delRes = await sbRest(
-        `routes?id=eq.${encodeURIComponent(routeId)}&user_id=eq.${encodeURIComponent(String(userSettings.user_id))}`,
-        { method: "DELETE" }
-      );
-      if (!delRes.ok) return jsonResponse({ error: `Delete failed (HTTP ${delRes.status})` }, 400);
-      return jsonResponse({ deleted: true, id: routeId });
+      const res = await deleteRouteForUser(userSettings, routeId);
+      return jsonResponse(res);
     }
 
-    return jsonResponse({ error: "Not found. Try GET /openapi.json, GET /routes, GET /deals, POST /routes, or DELETE /routes/{id}." }, 404);
+    return jsonResponse({ error: "Not found." }, 404);
   } catch (err) {
     return jsonResponse({ error: err instanceof Error ? err.message : String(err) }, 500);
   }

@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Authorize Fare Scout</title>
+  <style>
+    :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --danger: #f87171; --border: #334155; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; padding: 24px; background: var(--bg); color: var(--text); display: grid; place-items: center; min-height: 100vh; }
+    .card { width: 100%; max-width: 460px; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 24px; }
+    h1 { margin: 0 0 8px; font-size: 1.35rem; }
+    p { margin: 0 0 14px; color: var(--muted); font-size: 0.92rem; line-height: 1.5; }
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+    input { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid var(--border); background: #0f172a; color: var(--text); font-size: 0.92rem; margin-bottom: 12px; }
+    button { padding: 10px 16px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.9rem; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); color: #0f172a; }
+    .btn-danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
+    .actions { display: flex; gap: 10px; margin-top: 16px; }
+    .status { font-size: 0.86rem; color: var(--accent); margin-top: 12px; }
+    .box { background: #0f172a; border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin: 14px 0; font-size: 0.88rem; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>✈️ Authorize Fare Scout</h1>
+    <div id="loadingView"><p>Loading authorization request...</p></div>
+
+    <div id="loginView" class="hidden">
+      <p>Sign in to your Fare Scout account to approve this connection.</p>
+      <label for="emailInput">Email address</label>
+      <input id="emailInput" type="email" placeholder="you@example.com" onkeydown="if(event.key==='Enter') sendMagicLink()" />
+      <button class="btn-primary" id="loginBtn" onclick="sendMagicLink()">Send Magic Link</button>
+    </div>
+
+    <div id="consentView" class="hidden">
+      <p><strong id="clientName">An AI Assistant</strong> wants to access your Fare Scout account (<span id="userEmail"></span>).</p>
+      <div class="box">
+        <strong>Permissions requested:</strong>
+        <ul style="margin: 8px 0 0; padding-left: 18px; color: #94a3b8;">
+          <li>View your tracked flight routes, price history, and booking links</li>
+          <li>Add or remove tracked routes on your behalf</li>
+        </ul>
+      </div>
+      <div class="actions">
+        <button class="btn-primary" id="approveBtn" onclick="decide(true)">Allow Access</button>
+        <button class="btn-danger" id="denyBtn" onclick="decide(false)">Deny</button>
+      </div>
+    </div>
+
+    <div class="status" id="status"></div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../supabase-config.js"></script>
+  <script>
+    const cfg = window.FARESCOUT_SUPABASE || {};
+    const sb = window.supabase.createClient(cfg.url, cfg.anonKey);
+    const params = new URLSearchParams(window.location.search);
+    const authorizationId = params.get("authorization_id");
+
+    function setStatus(msg, isError = false) {
+      const el = document.getElementById("status");
+      el.style.color = isError ? "#f87171" : "#38bdf8";
+      el.textContent = msg;
+    }
+
+    function showOnly(id) {
+      ["loadingView", "loginView", "consentView"].forEach(v => {
+        document.getElementById(v).classList.toggle("hidden", v !== id);
+      });
+    }
+
+    async function sendMagicLink() {
+      const email = document.getElementById("emailInput").value.trim();
+      if (!email) return setStatus("Enter your email first.", true);
+      const btn = document.getElementById("loginBtn");
+      btn.disabled = true;
+      setStatus("Sending magic link...");
+      try {
+        const { error } = await sb.auth.signInWithOtp({
+          email,
+          options: { emailRedirectTo: window.location.href }
+        });
+        if (error) throw error;
+        setStatus("Magic link sent! Click the link in your email to return here and approve access.");
+      } catch (err) {
+        setStatus("Sign-in failed: " + err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function init() {
+      if (!authorizationId) {
+        showOnly("loadingView");
+        document.getElementById("loadingView").innerHTML = "<p>Missing <code>authorization_id</code> in URL. Start the connection from Gemini or your MCP client.</p>";
+        return;
+      }
+
+      const { data: sessionData } = await sb.auth.getSession();
+      const session = sessionData && sessionData.session;
+      if (!session || !session.user) {
+        showOnly("loginView");
+        return;
+      }
+
+      try {
+        const { data, error } = await sb.auth.oauth.getAuthorizationDetails(authorizationId);
+        if (error) throw error;
+        document.getElementById("clientName").textContent = (data && data.client && data.client.name) || "AI Assistant";
+        document.getElementById("userEmail").textContent = session.user.email || "";
+        showOnly("consentView");
+      } catch (err) {
+        showOnly("loadingView");
+        document.getElementById("loadingView").innerHTML = "<p>Could not load authorization request.</p>";
+        setStatus(err.message || String(err), true);
+      }
+    }
+
+    async function decide(allow) {
+      document.getElementById("approveBtn").disabled = true;
+      document.getElementById("denyBtn").disabled = true;
+      setStatus(allow ? "Approving access..." : "Denying access...");
+      try {
+        const res = allow
+          ? await sb.auth.oauth.approveAuthorization(authorizationId)
+          : await sb.auth.oauth.denyAuthorization(authorizationId);
+        if (res.error) throw res.error;
+        if (res.data && res.data.redirect_url) {
+          window.location.href = res.data.redirect_url;
+        }
+      } catch (err) {
+        setStatus("Authorization failed: " + (err.message || String(err)), true);
+        document.getElementById("approveBtn").disabled = false;
+        document.getElementById("denyBtn").disabled = false;
+      }
+    }
+
+    sb.auth.onAuthStateChange((_event, session) => {
+      if (session && session.user && !document.getElementById("loginView").classList.contains("hidden")) {
+        init();
+      }
+    });
+
+    init();
+  </script>
+</body>
+</html>
