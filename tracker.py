@@ -1,75 +1,71 @@
 import csv
 import json
 import os
-import re
 import smtplib
 import statistics
-from datetime import datetime
+from datetime import datetime, timezone
 from email.mime.text import MIMEText
-from fast_flights import FlightQuery, Passengers, create_query, get_flights
+import requests
+
 CONFIG_FILE = "config.json"
 HISTORY_FILE = "history.csv"
 
 
-def parse_price(price_val) -> float | None:
-    if price_val is None:
+def fetch_lowest_price(route: dict, currency: str = "CAD") -> float | None:
+    api_key = os.environ.get("SERPAPI_KEY")
+    if not api_key:
+        print("[Error] Missing SERPAPI_KEY environment variable")
         return None
-    if isinstance(price_val, (int, float)):
-        return float(price_val) if price_val > 0 else None
-    nums = re.findall(r"\d+(?:\.\d+)?", str(price_val).replace(",", ""))
-    return float(nums[0]) if nums else None
 
+    params = {
+        "engine": "google_flights",
+        "departure_id": route["origin"],
+        "arrival_id": route["destination"],
+        "outbound_date": route["depart_date"],
+        "currency": route.get("currency", currency),
+        "hl": "en",
+        "api_key": api_key,
+    }
 
-def fetch_lowest_price(route: dict) -> float | None:
+    if route.get("return_date"):
+        params["return_date"] = route["return_date"]
+        params["type"] = "1"  # Round trip
+    else:
+        params["type"] = "2"  # One way
+
     try:
-        flights = [
-            FlightQuery(
-                date=route["depart_date"],
-                from_airport=route["origin"],
-                to_airport=route["destination"],
-            )
-        ]
-        trip_type = "one-way"
-        if route.get("return_date"):
-            flights.append(
-                FlightQuery(
-                    date=route["return_date"],
-                    from_airport=route["destination"],
-                    to_airport=route["origin"],
-                )
-            )
-            trip_type = "round-trip"
+        resp = requests.get("https://serpapi.com/search", params=params, timeout=30)
+        resp.raise_for_status()
+        data = resp.json()
 
-        query = create_query(
-            flights=flights,
-            seat="economy",
-            trip=trip_type,
-            passengers=Passengers(adults=1),
-        )
-        result = get_flights(query)
-        flight_items = getattr(result, "flights", None) or []
-        print(f"[Debug] {route['name']}: got {len(flight_items)} flight items")
-        if flight_items:
-            print(f"[Debug] First item sample: {flight_items[0]} | price={getattr(flight_items[0], 'price', None)}")
+        if data.get("error"):
+            print(f"[Error] {route['name']}: SerpApi error: {data['error']}")
+            return None
 
-        prices = [
-            p
-            for f in flight_items
-            if (p := parse_price(getattr(f, "price", None))) is not None
-        ]
-        print(f"[Debug] {route['name']}: parsed {len(prices)} valid prices")
-        return min(prices) if prices else None
+        candidates = []
+        for group_key in ("best_flights", "other_flights"):
+            for item in data.get(group_key, []):
+                price = item.get("price")
+                if isinstance(price, (int, float)) and price > 0:
+                    candidates.append(float(price))
+
+        print(f"[Debug] {route['name']}: found {len(candidates)} priced itineraries")
+        return min(candidates) if candidates else None
     except Exception as e:
         print(f"[Error] {route['name']}: {type(e).__name__}: {e}")
         return None
 
+
 def load_history() -> dict[str, list[float]]:
-    history = {}
+    history: dict[str, list[float]] = {}
     if not os.path.exists(HISTORY_FILE):
         return history
     with open(HISTORY_FILE, mode="r", newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
-            history.setdefault(row["route"], []).append(float(row["price"]))
+            try:
+                history.setdefault(row["route"], []).append(float(row["price"]))
+            except (KeyError, ValueError, TypeError):
+                continue
     return history
 
 
@@ -79,7 +75,7 @@ def append_history(route_name: str, price: float):
         writer = csv.writer(f)
         if not file_exists:
             writer.writerow(["timestamp", "route", "price"])
-        writer.writerow([datetime.utcnow().isoformat(), route_name, price])
+        writer.writerow([datetime.now(timezone.utc).isoformat(), route_name, price])
 
 
 def send_email(subject: str, body: str):
@@ -101,20 +97,20 @@ def main():
     with open(CONFIG_FILE, "r", encoding="utf-8") as f:
         config = json.load(f)
 
-    history = load_history()
+    currency = config.get("currency", "CAD")
     min_points = config.get("min_data_points_for_sd", 14)
+    history = load_history()
     alerts = []
 
-    for route in config["routes"]:
+    for route in config.get("routes", []):
         name = route["name"]
-        price = fetch_lowest_price(route)
+        price = fetch_lowest_price(route, currency=currency)
         if price is None:
             continue
 
         past_prices = history.get(name, [])
         append_history(name, price)
 
-        # 數據夠多就用 Mean - 2 SD，唔夠就用保底價
         if len(past_prices) >= min_points:
             mean = statistics.mean(past_prices)
             sd = statistics.stdev(past_prices)
@@ -122,19 +118,19 @@ def main():
             if price < threshold:
                 alerts.append(
                     f"🔥 {name}\n"
-                    f"現價: {price:.0f} (低於 Mean {mean:.0f} - 2 SD = {threshold:.0f})\n"
-                    f"日子: {route['depart_date']} -> {route.get('return_date', '單程')}\n"
+                    f"Current price: {price:.0f} {currency} (below Mean {mean:.0f} - 2 SD = {threshold:.0f})\n"
+                    f"Dates: {route['depart_date']} -> {route.get('return_date', 'One-way')}\n"
                 )
-        elif price <= route.get("fallback_target_price", 0):
+        elif route.get("fallback_target_price") and price <= route["fallback_target_price"]:
             alerts.append(
                 f"🎯 {name}\n"
-                f"現價: {price:.0f} (達到心水保底價 {route['fallback_target_price']})\n"
-                f"日子: {route['depart_date']} -> {route.get('return_date', '單程')}\n"
+                f"Current price: {price:.0f} {currency} (at or below target {route['fallback_target_price']})\n"
+                f"Dates: {route['depart_date']} -> {route.get('return_date', 'One-way')}\n"
             )
 
     if alerts:
         send_email(
-            subject=f"✈️ 機票特價警報！({len(alerts)} 條航線達標)",
+            subject=f"✈️ Flight Price Alert ({len(alerts)} route(s) triggered)",
             body="\n---\n".join(alerts),
         )
         print("Alert email sent!")
