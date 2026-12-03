@@ -183,6 +183,7 @@
     let deletedRouteIds = [];
     let airportDirectoryPromise = null;
     let priceHistory = {};
+    let similarHistory = {};
     let historyLoaded = false;
     let toastTimer = null;
     let activeTab = "dashboard";
@@ -667,6 +668,82 @@
       </div>`;
     }
 
+    function corridorOfRouteKey(routeKey) {
+      const parts = String(routeKey || "").split("|");
+      if ((parts[0] === "SIMPLE" || parts[0] === "RANGE") && parts.length >= 6) {
+        return `PAIR|${parts[1]}|${parts[2]}|${parts[5]}`;
+      }
+      if (parts[0] === "MULTI" && parts.length >= 3) {
+        const legs = parts[1].split(";").map(seg => seg.split("@")[0]).join(";");
+        return `MULTI|${legs}|${parts[2]}`;
+      }
+      return null;
+    }
+
+    function similarLikePatternsForKey(routeKey) {
+      const parts = String(routeKey || "").split("|");
+      if ((parts[0] === "SIMPLE" || parts[0] === "RANGE") && parts.length >= 6) {
+        return [
+          `SIMPLE|${parts[1]}|${parts[2]}|%|${parts[5]}`,
+          `RANGE|${parts[1]}|${parts[2]}|%|${parts[5]}`
+        ];
+      }
+      if (parts[0] === "MULTI" && parts.length >= 3) {
+        const legPattern = parts[1].split(";").map(seg => `${seg.split("@")[0]}@%`).join(";");
+        return [`MULTI|${legPattern}|${parts[2]}`];
+      }
+      return [];
+    }
+
+    function describeRouteKeySchedule(routeKey) {
+      const parts = String(routeKey || "").split("|");
+      if (parts[0] === "SIMPLE" && parts.length >= 6) {
+        return parts[4] === "ONEWAY" ? `${parts[3]} (One-way)` : `${parts[3]} → ${parts[4]}`;
+      }
+      if (parts[0] === "RANGE" && parts.length >= 6) {
+        const len = parts[4] === "ONEWAY" ? "One-way" : `${parts[4].replace("D", "")}-day`;
+        return `Flexible ${parts[3].replace("..", " to ")} (${len})`;
+      }
+      if (parts[0] === "MULTI" && parts.length >= 3) {
+        return parts[1].split(";").map(seg => {
+          const [pair, dt] = seg.split("@");
+          return `${pair.replace("-", "→")} (${dt || ""})`;
+        }).join(" · ");
+      }
+      return routeKey;
+    }
+
+    function renderSimilarSection(routeKey, currency) {
+      const corridor = corridorOfRouteKey(routeKey);
+      const list = (corridor && similarHistory[corridor])
+        ? similarHistory[corridor].filter(item => item.routeKey !== routeKey)
+        : [];
+      if (!list.length) return "";
+
+      const sorted = [...list].sort((a, b) => a.latestPrice - b.latestPrice).slice(0, 3);
+      const allPrices = list.map(i => i.latestPrice);
+      const commAvg = Math.round(allPrices.reduce((s, p) => s + p, 0) / allPrices.length);
+      const commLow = Math.round(Math.min(...allPrices));
+
+      const cards = sorted.map(item => `
+        <div class="offer-card">
+          <div class="offer-top">
+            <div class="offer-price">${Math.round(item.latestPrice)} ${escapeHtml(currency)}</div>
+            <div class="offer-meta">
+              <strong>${escapeHtml(item.scheduleLabel)}</strong>
+              <span class="badge">${item.checks} ${item.checks === 1 ? "check" : "checks"}</span>
+              ${item.url ? `<a class="btn-link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">View ↗</a>` : ""}
+            </div>
+          </div>
+        </div>
+      `).join("");
+
+      return `
+        <div class="offers-title" style="margin-top: 14px;">🌐 Community Insights — Similar Dates on Same Route (Avg ${commAvg} · Low ${commLow} ${escapeHtml(currency)})</div>
+        <div class="offers-list">${cards}</div>
+      `;
+    }
+
     function renderDashboard() {
       const container = document.getElementById("dashboardContainer");
       if (!container) return;
@@ -698,6 +775,8 @@
           const details = entry && entry.latestDetails ? entry.latestDetails : null;
           const gFlightsUrl = (details && details.google_flights_url) ? details.google_flights_url : buildGoogleFlightsFallbackUrl(route, currency);
 
+          const similarHtml = renderSimilarSection(key, currency);
+
           if (!entry || !entry.prices.length) {
             card.innerHTML = `
               <div class="dash-header">
@@ -707,7 +786,8 @@
                 </div>
                 <a class="btn-link" href="${escapeHtml(gFlightsUrl)}" target="_blank" rel="noopener noreferrer">Search on Google Flights ↗</a>
               </div>
-              <div class="notice">No price checks recorded yet for this itinerary. Price history and reference flights will appear after the next scheduled check (9 AM / 9 PM EST).</div>
+              <div class="notice">No price checks recorded yet for your exact dates. Your chart will start on the next scheduled check (9 AM / 9 PM EST).</div>
+              ${similarHtml}
             `;
             container.appendChild(card);
             return;
@@ -781,6 +861,7 @@
             </div>
             ${offersHtml}
             ${extrasHtml}
+            ${similarHtml}
           `;
           container.appendChild(card);
 
@@ -1152,24 +1233,39 @@
       if (!supabaseClient || !currentUser) return;
       const currency = document.getElementById("currency").value || "CAD";
       const keySet = new Set();
+      const patternSet = new Set();
       routes.forEach(r => {
-        expandedSeriesKeys(r, currency).forEach(({ key }) => keySet.add(key));
+        expandedSeriesKeys(r, currency).forEach(({ key }) => {
+          keySet.add(key);
+          similarLikePatternsForKey(key).forEach(p => patternSet.add(p));
+        });
       });
       const keys = Array.from(keySet);
+      const patterns = Array.from(patternSet);
       priceHistory = {};
+      similarHistory = {};
       if (!keys.length) {
         historyLoaded = true;
         return;
       }
 
-      const { data, error } = await supabaseClient
-        .from("price_history")
-        .select("route_key, price, typical_low, checked_at, details")
-        .in("route_key", keys)
-        .order("checked_at", { ascending: true });
+      const [exactRes, similarRes] = await Promise.all([
+        supabaseClient
+          .from("price_history")
+          .select("route_key, price, typical_low, checked_at, details")
+          .in("route_key", keys)
+          .order("checked_at", { ascending: true }),
+        patterns.length
+          ? supabaseClient
+              .from("price_history")
+              .select("route_key, price, checked_at, details")
+              .or(patterns.map(p => `route_key.like.${p}`).join(","))
+              .order("checked_at", { ascending: true })
+          : Promise.resolve({ data: [], error: null })
+      ]);
 
-      if (!error && Array.isArray(data)) {
-        data.forEach(row => {
+      if (!exactRes.error && Array.isArray(exactRes.data)) {
+        exactRes.data.forEach(row => {
           const p = Number(row.price);
           if (!row.route_key || !Number.isFinite(p) || p <= 0) return;
           if (!priceHistory[row.route_key]) {
@@ -1188,6 +1284,44 @@
           if (row.details && typeof row.details === "object") {
             priceHistory[row.route_key].latestDetails = row.details;
           }
+        });
+      }
+
+      if (!similarRes.error && Array.isArray(similarRes.data)) {
+        const byKey = {};
+        similarRes.data.forEach(row => {
+          const p = Number(row.price);
+          if (!row.route_key || !Number.isFinite(p) || p <= 0) return;
+          if (!byKey[row.route_key]) {
+            byKey[row.route_key] = {
+              routeKey: row.route_key,
+              scheduleLabel: describeRouteKeySchedule(row.route_key),
+              prices: [],
+              latestPrice: p,
+              checkedAt: row.checked_at,
+              url: null
+            };
+          }
+          byKey[row.route_key].prices.push(p);
+          byKey[row.route_key].latestPrice = p;
+          byKey[row.route_key].checkedAt = row.checked_at;
+          if (row.details && row.details.google_flights_url) {
+            byKey[row.route_key].url = row.details.google_flights_url;
+          }
+        });
+
+        Object.values(byKey).forEach(entry => {
+          const corridor = corridorOfRouteKey(entry.routeKey);
+          if (!corridor) return;
+          if (!similarHistory[corridor]) similarHistory[corridor] = [];
+          similarHistory[corridor].push({
+            routeKey: entry.routeKey,
+            scheduleLabel: entry.scheduleLabel,
+            latestPrice: entry.latestPrice,
+            checks: entry.prices.length,
+            checkedAt: entry.checkedAt,
+            url: entry.url
+          });
         });
       }
       historyLoaded = true;
