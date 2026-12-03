@@ -166,6 +166,33 @@
           </div>
         </div>
 
+        <!-- AI Agent / Muse Custom Connector -->
+        <div class="card">
+          <div class="route-header" style="margin-bottom: 8px;">
+            <strong>🤖 AI Agent / Muse Custom Connector</strong>
+            <button type="button" class="btn-secondary" onclick="generateConnectorKey()">Generate / Rotate Key</button>
+          </div>
+          <div class="grid">
+            <div>
+              <label for="connectorSpecUrl">OpenAPI Schema URL (paste into Muse)</label>
+              <div class="actions" style="gap: 6px; flex-wrap: nowrap;">
+                <input id="connectorSpecUrl" readonly />
+                <button type="button" class="btn-secondary" onclick="copyField('connectorSpecUrl', 'OpenAPI URL')">Copy</button>
+              </div>
+            </div>
+            <div>
+              <label for="connectorApiKey">Your Bearer API Key (keep private)</label>
+              <div class="actions" style="gap: 6px; flex-wrap: nowrap;">
+                <input id="connectorApiKey" type="password" readonly placeholder="Click Generate / Rotate Key" />
+                <button type="button" class="btn-secondary" onclick="copyField('connectorApiKey', 'Connector API Key')">Copy</button>
+              </div>
+            </div>
+          </div>
+          <div class="price-hint" style="margin-top: 8px;">
+            Connect Fare Scout to <strong>Meta Muse</strong> (or ChatGPT/Claude custom connectors) using the OpenAPI URL above and Bearer Auth with your API key so your agent can check deals, add routes, and prepare ticket checkouts for your approval.
+          </div>
+        </div>
+
         <!-- Routes List -->
         <div id="routesContainer"></div>
 
@@ -1360,6 +1387,10 @@
         document.getElementById("alertEmail").value = s.alert_email || currentUser.email || "";
         document.getElementById("telegramChatId").value = s.telegram_chat_id || "";
         document.getElementById("currency").value = s.currency || "CAD";
+        const cfg = window.FARESCOUT_SUPABASE || {};
+        const specUrl = cfg.url ? `${cfg.url.replace(/\/$/, "")}/functions/v1/fare-scout-connector/openapi.json` : "";
+        document.getElementById("connectorSpecUrl").value = specUrl;
+        document.getElementById("connectorApiKey").value = s.connector_api_key || "";
         const savedDiscount = Number(s.fallback_discount_pct ?? 10);
         const preset = savedDiscount <= 7 ? "5" : savedDiscount >= 13 ? "15" : "10";
         document.getElementById("alertSensitivity").value = preset;
@@ -1525,6 +1556,42 @@
         showToast(errMsg, true);
       } finally {
         saveBtn.disabled = false;
+      }
+    }
+
+    async function generateConnectorKey() {
+      if (!supabaseClient || !currentUser) return;
+      const bytes = new Uint8Array(24);
+      window.crypto.getRandomValues(bytes);
+      const hex = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+      const newKey = `fs_${hex}`;
+      const alertEmail = document.getElementById("alertEmail").value.trim() || currentUser.email || "";
+
+      try {
+        const { error } = await supabaseClient
+          .from("user_settings")
+          .upsert({
+            user_id: currentUser.id,
+            alert_email: alertEmail,
+            connector_api_key: newKey,
+            updated_at: new Date().toISOString()
+          }, { onConflict: "user_id" });
+        if (error) throw error;
+        document.getElementById("connectorApiKey").value = newKey;
+        showToast("✓ New Connector API Key generated and saved!", false);
+      } catch (err) {
+        showToast("Failed to generate key: " + err.message, true);
+      }
+    }
+
+    async function copyField(id, label) {
+      const val = (document.getElementById(id)?.value || "").trim();
+      if (!val) return showToast(`No ${label} to copy yet.`, true);
+      try {
+        await navigator.clipboard.writeText(val);
+        showToast(`✓ Copied ${label}!`, false);
+      } catch (_) {
+        showToast("Copy failed — please copy manually.", true);
       }
     }
 
