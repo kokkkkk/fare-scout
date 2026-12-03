@@ -103,6 +103,7 @@
     </div>
   </div>
 
+  <script src="airports.js"></script>
   <script>
     let currentSha = null;
     let routes = [];
@@ -159,6 +160,9 @@
     }
 
     async function getAirportDirectory() {
+      if (Array.isArray(window.AIRPORT_DIRECTORY) && window.AIRPORT_DIRECTORY.length) {
+        return window.AIRPORT_DIRECTORY;
+      }
       if (!airportDirectoryPromise) {
         airportDirectoryPromise = fetch("airports.json")
           .then(response => {
