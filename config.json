@@ -3,20 +3,29 @@
   "min_data_points_for_sd": 14,
   "routes": [
     {
+<<<<<<< HEAD
     "name": "Toronto to Tokyo (Spring)",
     "origin": "YYZ",
     "destination": "HND,NRT",
     "depart_date": "2027-04-10",
     "return_date": "2027-04-24",
     "fallback_target_price": 1100
+=======
+      "name": "Toronto to Europe",
+      "origin": "YYZ",
+      "destination": "HND,NRT",
+      "depart_date": "2027-04-10",
+      "fallback_target_price": 1100,
+      "return_date": "2027-04-24"
+>>>>>>> 35379d8a69301328bc102377dbea9a017a49c627
     },
     {
       "name": "Toronto to Budapest (Summer)",
       "origin": "YYZ",
       "destination": "BUD",
       "depart_date": "2027-06-01",
-      "return_date": "2027-06-21",
-      "fallback_target_price": 900
+      "fallback_target_price": 900,
+      "return_date": "2027-06-21"
     }
   ]
 }
