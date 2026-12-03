@@ -676,6 +676,71 @@ def send_email(subject: str, body: str, recipient: Optional[str] = None):
         server.sendmail(sender, [target_recipient], msg.as_string())
 
 
+def send_telegram(chat_id: str, text: str):
+    bot_token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    if not bot_token:
+        print("[Warn] Skipping Telegram alert: missing TELEGRAM_BOT_TOKEN secret")
+        return
+    resp = requests.post(
+        f"https://api.telegram.org/bot{bot_token}/sendMessage",
+        json={
+            "chat_id": str(chat_id).strip(),
+            "text": text[:4096],
+            "disable_web_page_preview": True,
+        },
+        timeout=20,
+    )
+    resp.raise_for_status()
+
+
+def send_whatsapp(phone: str, apikey: str, text: str):
+    clean_phone = re.sub(r"[^\d+]", "", str(phone or ""))
+    clean_key = str(apikey or "").strip()
+    if not clean_phone or not clean_key:
+        return
+    resp = requests.get(
+        "https://api.callmebot.com/whatsapp.php",
+        params={
+            "phone": clean_phone,
+            "text": text[:1500],
+            "apikey": clean_key,
+        },
+        timeout=20,
+    )
+    resp.raise_for_status()
+
+
+def dispatch_user_alerts(user_settings: dict, user_alerts: list[str]):
+    subject = f"✈️ Flight Price Alert ({len(user_alerts)} route(s) triggered)"
+    body = "\n---\n".join(user_alerts)
+    chat_message = f"{subject}\n\n{body}"
+
+    alert_email = str(user_settings.get("alert_email") or "").strip()
+    if alert_email and os.environ.get("GMAIL_USER") and os.environ.get("GMAIL_APP_PASSWORD"):
+        try:
+            send_email(subject=subject, body=body, recipient=alert_email)
+            print(f"Alert email sent to {alert_email} ({len(user_alerts)} route(s))!")
+        except Exception as e:
+            print(f"[Error] Failed to send email to {alert_email}: {type(e).__name__}: {e}")
+
+    telegram_chat_id = str(user_settings.get("telegram_chat_id") or "").strip()
+    if telegram_chat_id:
+        try:
+            send_telegram(telegram_chat_id, chat_message)
+            print(f"Telegram alert sent to chat {telegram_chat_id} ({len(user_alerts)} route(s))!")
+        except Exception as e:
+            print(f"[Error] Failed to send Telegram to {telegram_chat_id}: {type(e).__name__}: {e}")
+
+    whatsapp_phone = str(user_settings.get("whatsapp_phone") or "").strip()
+    whatsapp_apikey = str(user_settings.get("whatsapp_apikey") or "").strip()
+    if whatsapp_phone and whatsapp_apikey:
+        try:
+            send_whatsapp(whatsapp_phone, whatsapp_apikey, chat_message)
+            print(f"WhatsApp alert sent to {whatsapp_phone} ({len(user_alerts)} route(s))!")
+        except Exception as e:
+            print(f"[Error] Failed to send WhatsApp to {whatsapp_phone}: {type(e).__name__}: {e}")
+
+
 def run_supabase_mode(supabase_url: str, service_role_key: str):
     client = SupabaseRestClient(supabase_url, service_role_key)
     settings_rows = client.select("user_settings", {"select": "*"})
@@ -696,16 +761,15 @@ def run_supabase_mode(supabase_url: str, service_role_key: str):
 
     quote_cache: dict[str, Optional[FlightQuote]] = {}
     extra_cache: dict = {}
-    alerts_by_email: dict[str, list[str]] = {}
+    alerts_by_user: dict[str, list[str]] = {}
 
     for configured_route in route_rows:
         user_id = configured_route.get("user_id")
         user_settings = settings_by_user.get(user_id)
-        if not user_settings or not user_settings.get("alert_email"):
-            print(f"[Warn] Skipping route '{configured_route.get('name')}' (missing alert_email in user_settings)")
+        if not user_settings:
+            print(f"[Warn] Skipping route '{configured_route.get('name')}' (missing user_settings)")
             continue
 
-        alert_email = str(user_settings["alert_email"]).strip()
         currency = user_settings.get("currency") or "CAD"
         min_points = max(2, int(user_settings.get("min_data_points_for_sd") or 14))
         fallback_discount_pct = float(user_settings.get("fallback_discount_pct") or 10)
@@ -743,16 +807,11 @@ def run_supabase_mode(supabase_url: str, service_role_key: str):
                 extra_estimates=extra_estimates,
             )
             if alert:
-                alerts_by_email.setdefault(alert_email, []).append(alert)
+                alerts_by_user.setdefault(user_id, []).append(alert)
 
-    if alerts_by_email:
-        for recipient, user_alerts in alerts_by_email.items():
-            send_email(
-                subject=f"✈️ Flight Price Alert ({len(user_alerts)} route(s) triggered)",
-                body="\n---\n".join(user_alerts),
-                recipient=recipient,
-            )
-            print(f"Alert email sent to {recipient} ({len(user_alerts)} route(s))!")
+    if alerts_by_user:
+        for user_id, user_alerts in alerts_by_user.items():
+            dispatch_user_alerts(settings_by_user[user_id], user_alerts)
     else:
         print("Checked all Supabase routes. No deals triggered.")
 
