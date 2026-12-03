@@ -11,10 +11,12 @@ CONFIG_FILE = "config.json"
 HISTORY_FILE = "history.csv"
 
 
-def parse_price(price_str: str) -> float | None:
-    if not price_str:
+def parse_price(price_val) -> float | None:
+    if price_val is None:
         return None
-    nums = re.findall(r"\d+", price_str.replace(",", ""))
+    if isinstance(price_val, (int, float)):
+        return float(price_val) if price_val > 0 else None
+    nums = re.findall(r"\d+(?:\.\d+)?", str(price_val).replace(",", ""))
     return float(nums[0]) if nums else None
 
 
@@ -45,10 +47,20 @@ def fetch_lowest_price(route: dict) -> float | None:
             passengers=Passengers(adults=1),
         )
         result = get_flights(query)
-        prices = [parse_price(f.price) for f in result.flights if parse_price(f.price)]
+        flight_items = getattr(result, "flights", None) or []
+        print(f"[Debug] {route['name']}: got {len(flight_items)} flight items")
+        if flight_items:
+            print(f"[Debug] First item sample: {flight_items[0]} | price={getattr(flight_items[0], 'price', None)}")
+
+        prices = [
+            p
+            for f in flight_items
+            if (p := parse_price(getattr(f, "price", None))) is not None
+        ]
+        print(f"[Debug] {route['name']}: parsed {len(prices)} valid prices")
         return min(prices) if prices else None
     except Exception as e:
-        print(f"[Error] {route['name']}: {e}")
+        print(f"[Error] {route['name']}: {type(e).__name__}: {e}")
         return None
 
 def load_history() -> dict[str, list[float]]:
