@@ -1,0 +1,22 @@
+{
+  "currency": "CAD",
+  "min_data_points_for_sd": 14,
+  "routes": [
+    {
+      "name": "Toronto to Tokyo (Spring)",
+      "origin": "YYZ",
+      "destination": "TYO",
+      "depart_date": "2027-04-10",
+      "return_date": "2027-04-24",
+      "fallback_target_price": 1100
+    },
+    {
+      "name": "Toronto to Budapest (Summer)",
+      "origin": "YYZ",
+      "destination": "BUD",
+      "depart_date": "2027-06-01",
+      "return_date": "2027-06-21",
+      "fallback_target_price": 900
+    }
+  ]
+}
