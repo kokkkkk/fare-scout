@@ -53,18 +53,105 @@ def fetch_lowest_price(route: dict, currency: str = "CAD") -> Optional[FlightQuo
             })
         params["type"] = "3"
         params["multi_city_json"] = json.dumps(multi_city_legs)
-    else:
-        params["departure_id"] = route["origin"]
-        params["arrival_id"] = route["destination"]
-        params["outbound_date"] = route["depart_date"]
+        return fetch_from_serpapi(route, params)
 
-        if route.get("return_date"):
-            params["return_date"] = route["return_date"]
-            params["type"] = "1"
+    if route.get("depart_date_end"):
+        cal_params = {
+            "engine": "google_flights_calendar",
+            "departure_id": route["origin"],
+            "arrival_id": route["destination"],
+            "date_range_start": route["depart_date"],
+            "date_range_end": route["depart_date_end"],
+            "currency": route.get("currency", currency),
+            "hl": "en",
+            "api_key": api_key,
+        }
+        trip_days = route.get("trip_days")
+        if isinstance(trip_days, (int, float)) and int(trip_days) > 0:
+            cal_params["type"] = "1"
+            cal_params["round_trip_days"] = str(int(trip_days))
         else:
-            params["type"] = "2"
+            cal_params["type"] = "2"
+        return fetch_calendar_from_serpapi(route, cal_params)
+
+    params["departure_id"] = route["origin"]
+    params["arrival_id"] = route["destination"]
+    params["outbound_date"] = route["depart_date"]
+
+    if route.get("return_date"):
+        params["return_date"] = route["return_date"]
+        params["type"] = "1"
+    else:
+        params["type"] = "2"
 
     return fetch_from_serpapi(route, params)
+
+
+def fetch_calendar_from_serpapi(route: dict, params: dict) -> Optional[FlightQuote]:
+    try:
+        resp = requests.get("https://serpapi.com/search", params=params, timeout=30)
+        resp.raise_for_status()
+        data = resp.json()
+
+        if data.get("error"):
+            print(f"[Error] {route['name']}: SerpApi calendar error: {data['error']}")
+            return None
+
+        start_date = str(route.get("depart_date") or "").strip()
+        end_date = str(route.get("depart_date_end") or "").strip()
+        raw_entries = data.get("calendar") or data.get("prices") or []
+
+        entries = []
+        for item in raw_entries:
+            if not isinstance(item, dict):
+                continue
+            price = item.get("price")
+            if not isinstance(price, (int, float)) or price <= 0:
+                continue
+            dep = str(item.get("departure") or item.get("outbound_date") or "").strip()
+            ret = str(item.get("return") or item.get("return_date") or "").strip() or None
+            if dep and start_date and dep < start_date:
+                continue
+            if dep and end_date and dep > end_date:
+                continue
+            entries.append({
+                "depart": dep,
+                "return": ret,
+                "price": float(price),
+                "low_price": bool(item.get("low_price")),
+            })
+
+        if not entries:
+            print(f"[Debug] {route['name']}: found 0 priced dates in range {start_date}..{end_date}")
+            return None
+
+        entries.sort(key=lambda e: (e["price"], e["depart"]))
+        lowest = entries[0]
+
+        google_flights_url = None
+        meta = data.get("search_metadata")
+        if isinstance(meta, dict) and isinstance(meta.get("google_flights_url"), str):
+            google_flights_url = meta["google_flights_url"]
+
+        details = {
+            "mode": "date_range",
+            "google_flights_url": google_flights_url,
+            "best_dates": entries[:5],
+        }
+
+        ret_str = f" -> {lowest['return']}" if lowest.get("return") else " (One-way)"
+        print(
+            f"[Debug] {route['name']}: scanned {len(entries)} dates in {start_date}..{end_date} "
+            f"(lowest={lowest['price']:.0f} on {lowest['depart']}{ret_str})"
+        )
+
+        return FlightQuote(
+            lowest_price=lowest["price"],
+            details=details,
+        )
+    except Exception as e:
+        print(f"[Error] {route['name']}: {type(e).__name__}: {e}")
+        return None
 
 
 def extract_price_insights(data: dict) -> tuple[Optional[float], Optional[float], Optional[str]]:
@@ -245,8 +332,13 @@ def append_history(route_name: str, price: float, typical_low: Optional[float] =
 def format_alert_footer(quote: FlightQuote) -> str:
     lines = []
     details = quote.details or {}
+    best_dates = details.get("best_dates") or []
     offers = details.get("top_offers") or []
-    if offers:
+    if best_dates:
+        top_date = best_dates[0]
+        date_str = f"{top_date['depart']} -> {top_date['return']}" if top_date.get("return") else f"{top_date['depart']} (One-way)"
+        lines.append(f"Cheapest dates in range: {date_str}")
+    elif offers:
         top = offers[0]
         airlines = ", ".join(top.get("airlines") or []) or "Flight"
         stops = top.get("stops", 0)
@@ -273,6 +365,10 @@ def evaluate_alert(
 
     if route.get("legs"):
         dates = " -> ".join(leg["depart_date"] for leg in route["legs"])
+    elif route.get("depart_date_end"):
+        trip_days = route.get("trip_days")
+        trip_label = f"{int(trip_days)}-day round trip" if isinstance(trip_days, (int, float)) and int(trip_days) > 0 else "One-way"
+        dates = f"{route['depart_date']} to {route['depart_date_end']} ({trip_label})"
     else:
         dates = f"{route['depart_date']} -> {route.get('return_date', 'One-way')}"
 
@@ -363,6 +459,12 @@ def build_route_key(route: dict, currency: str = "CAD") -> str:
     orig = ",".join(normalize_airports(route.get("origin")))
     dest = ",".join(normalize_airports(route.get("destination")))
     depart = str(route.get("depart_date") or "").strip()
+    depart_end = str(route.get("depart_date_end") or "").strip()
+    if depart_end:
+        trip_days = route.get("trip_days")
+        len_part = f"{int(trip_days)}D" if isinstance(trip_days, (int, float)) and int(trip_days) > 0 else "ONEWAY"
+        return f"RANGE|{orig}|{dest}|{depart}..{depart_end}|{len_part}|{curr}"
+
     ret = str(route.get("return_date") or "").strip() or "ONEWAY"
     return f"SIMPLE|{orig}|{dest}|{depart}|{ret}|{curr}"
 

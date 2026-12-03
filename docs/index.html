@@ -459,6 +459,7 @@
       const origins = splitCodes(route.origin || route.origins);
       const destinations = splitCodes(route.destination || route.destinations);
       const depart = String(route.depart_date || "").trim();
+      const departEnd = String(route.depart_date_end || "").trim();
       const ret = String(route.return_date || "").trim() || "ONEWAY";
       if (!origins.length || !destinations.length || !depart) return [];
 
@@ -466,10 +467,19 @@
       const multiPair = origins.length > 1 || destinations.length > 1;
       for (const o of origins) {
         for (const d of destinations) {
-          pairs.push({
-            key: `SIMPLE|${o}|${d}|${depart}|${ret}|${curr}`,
-            label: multiPair ? `${o}-${d}` : null
-          });
+          if (departEnd) {
+            const tripDays = Number(route.trip_days);
+            const lenPart = Number.isFinite(tripDays) && tripDays > 0 ? `${Math.round(tripDays)}D` : "ONEWAY";
+            pairs.push({
+              key: `RANGE|${o}|${d}|${depart}..${departEnd}|${lenPart}|${curr}`,
+              label: multiPair ? `${o}-${d}` : null
+            });
+          } else {
+            pairs.push({
+              key: `SIMPLE|${o}|${d}|${depart}|${ret}|${curr}`,
+              label: multiPair ? `${o}-${d}` : null
+            });
+          }
         }
       }
       return pairs;
@@ -576,6 +586,11 @@
       if (Array.isArray(route.legs) && route.legs.length > 0) {
         return route.legs.map(l => `${l.origin}→${l.destination} (${l.depart_date})`).join(" · ");
       }
+      if (route.depart_date_end) {
+        const days = Number(route.trip_days);
+        const lenLabel = Number.isFinite(days) && days > 0 ? `${Math.round(days)}-day round trip` : "One-way";
+        return `${route.origin || ""}→${route.destination || ""} · Flexible: ${route.depart_date || ""} to ${route.depart_date_end} (${lenLabel})`;
+      }
       return `${route.origin || ""}→${route.destination || ""} · ${route.depart_date || ""}${route.return_date ? " → " + route.return_date : " (One-way)"}`;
     }
 
@@ -599,15 +614,32 @@
       return { value: Math.round(avg * (1 - discountPct / 100)), label: `~${discountPct}% below avg` };
     }
 
-    function buildGoogleFlightsFallbackUrl(route, currency) {
+    function buildGoogleFlightsFallbackUrl(route, currency, overrideDepart = null, overrideReturn = null) {
       let q = "";
       if (Array.isArray(route.legs) && route.legs.length > 0) {
         q = "Flights " + route.legs.map(l => `${l.origin} to ${l.destination} on ${l.depart_date}`).join(" and ");
       } else {
-        q = `Flights from ${route.origin || ""} to ${route.destination || ""} on ${route.depart_date || ""}`;
-        if (route.return_date) q += ` returning ${route.return_date}`;
+        const dep = overrideDepart || route.depart_date || "";
+        const ret = overrideDepart ? overrideReturn : route.return_date;
+        q = `Flights from ${route.origin || ""} to ${route.destination || ""} on ${dep}`;
+        if (ret) q += ` returning ${ret}`;
       }
       return `https://www.google.com/travel/flights?hl=en&curr=${encodeURIComponent(currency || "CAD")}&q=${encodeURIComponent(q)}`;
+    }
+
+    function renderBestDateCard(item, route, currency) {
+      const dateLabel = item.return ? `${item.depart} → ${item.return}` : `${item.depart} (One-way)`;
+      const bookUrl = buildGoogleFlightsFallbackUrl(route, currency, item.depart, item.return || null);
+      return `<div class="offer-card">
+        <div class="offer-top">
+          <div class="offer-price">${Math.round(item.price)} ${escapeHtml(currency)}</div>
+          <div class="offer-meta">
+            <strong>${escapeHtml(dateLabel)}</strong>
+            ${item.low_price ? `<span class="badge nonstop">Best Deal</span>` : ""}
+            <a class="btn-link" href="${escapeHtml(bookUrl)}" target="_blank" rel="noopener noreferrer">Book ↗</a>
+          </div>
+        </div>
+      </div>`;
     }
 
     function renderOfferCard(offer, currency, bookUrl) {
@@ -691,10 +723,14 @@
           const chartId = `price-chart-${chartCounter++}`;
 
           const offers = (details && Array.isArray(details.top_offers)) ? details.top_offers : [];
-          const offersHtml = offers.length
-            ? `<div class="offers-title">Reference Flights (Cheapest from Latest Check)</div>
-               <div class="offers-list">${offers.map(o => renderOfferCard(o, currency, gFlightsUrl)).join("")}</div>`
-            : `<div class="notice">Flight details (airlines, stops &amp; times) will appear here after the next price check.</div>`;
+          const bestDates = (details && Array.isArray(details.best_dates)) ? details.best_dates : [];
+          const offersHtml = bestDates.length
+            ? `<div class="offers-title">Cheapest Dates in Range (Top ${bestDates.length})</div>
+               <div class="offers-list">${bestDates.map(item => renderBestDateCard(item, route, currency)).join("")}</div>`
+            : offers.length
+              ? `<div class="offers-title">Reference Flights (Cheapest from Latest Check)</div>
+                 <div class="offers-list">${offers.map(o => renderOfferCard(o, currency, gFlightsUrl)).join("")}</div>`
+              : `<div class="notice">Flight details (airlines, stops &amp; cheapest dates) will appear here after the next price check.</div>`;
 
           card.innerHTML = `
             <div class="dash-header">
@@ -797,6 +833,7 @@
         const div = document.createElement("div");
         div.className = "card";
         const isMultiCity = Array.isArray(r.legs) && r.legs.length > 0;
+        const isDateRange = !isMultiCity && Boolean(r.depart_date_end || r._dateRangeMode);
         const itineraryFields = isMultiCity
           ? `<div class="legs">
               <strong>Multi-city itinerary</strong>
@@ -821,21 +858,43 @@
                 <button class="btn-secondary" onclick="useSimpleRoute(${idx})">Switch to simple route</button>
               </div>
             </div>`
-          : `<div class="grid">
-              ${airportField(idx, null, "origin", "Origin airport(s)", r.origin || r.origins)}
-              ${airportField(idx, null, "destination", "Destination airport(s)", r.destination || r.destinations)}
-              <div>
-                <label>Depart Date</label>
-                <input type="date" value="${escapeHtml(r.depart_date)}" oninput="routes[${idx}].depart_date = this.value; refreshRouteHint(${idx})" />
+          : isDateRange
+            ? `<div class="grid">
+                ${airportField(idx, null, "origin", "Origin airport(s)", r.origin || r.origins)}
+                ${airportField(idx, null, "destination", "Destination airport(s)", r.destination || r.destinations)}
+                <div>
+                  <label>Earliest Depart Date</label>
+                  <input type="date" value="${escapeHtml(r.depart_date)}" oninput="routes[${idx}].depart_date = this.value; refreshRouteHint(${idx})" />
+                </div>
+                <div>
+                  <label>Latest Depart Date</label>
+                  <input type="date" value="${escapeHtml(r.depart_date_end)}" oninput="routes[${idx}].depart_date_end = this.value; refreshRouteHint(${idx})" />
+                </div>
+                <div>
+                  <label>Trip Length in Days (blank = one-way)</label>
+                  <input type="number" min="1" max="365" value="${r.trip_days > 0 ? escapeHtml(r.trip_days) : ""}" oninput="routes[${idx}].trip_days = this.value.trim() ? Number(this.value) : null; refreshRouteHint(${idx})" placeholder="e.g. 14" />
+                </div>
               </div>
-              <div>
-                <label>Return Date (blank = one-way)</label>
-                <input type="date" value="${escapeHtml(r.return_date)}" oninput="routes[${idx}].return_date = this.value; refreshRouteHint(${idx})" />
+              <div class="mode-actions">
+                <button class="btn-secondary" onclick="useExactDates(${idx})">Switch to exact dates</button>
+                <button class="btn-secondary" onclick="useMultiCity(${idx})">+ Add multi-city flights</button>
+              </div>`
+            : `<div class="grid">
+                ${airportField(idx, null, "origin", "Origin airport(s)", r.origin || r.origins)}
+                ${airportField(idx, null, "destination", "Destination airport(s)", r.destination || r.destinations)}
+                <div>
+                  <label>Depart Date</label>
+                  <input type="date" value="${escapeHtml(r.depart_date)}" oninput="routes[${idx}].depart_date = this.value; refreshRouteHint(${idx})" />
+                </div>
+                <div>
+                  <label>Return Date (blank = one-way)</label>
+                  <input type="date" value="${escapeHtml(r.return_date)}" oninput="routes[${idx}].return_date = this.value; refreshRouteHint(${idx})" />
+                </div>
               </div>
-            </div>
-            <div class="mode-actions">
-              <button class="btn-secondary" onclick="useMultiCity(${idx})">+ Add multi-city flights</button>
-            </div>`;
+              <div class="mode-actions">
+                <button class="btn-secondary" onclick="useDateRange(${idx})">📅 Use flexible date range</button>
+                <button class="btn-secondary" onclick="useMultiCity(${idx})">+ Add multi-city flights</button>
+              </div>`;
         const manualValue = Number(r.fallback_target_price) > 0 ? escapeHtml(r.fallback_target_price) : "";
         div.innerHTML = `
           <div class="route-header">
@@ -859,8 +918,39 @@
       });
     }
 
+    function useDateRange(idx) {
+      const route = routes[idx];
+      route._dateRangeMode = true;
+      if (!route.depart_date_end && route.depart_date) {
+        const d = new Date(route.depart_date + "T00:00:00Z");
+        if (!Number.isNaN(d.getTime())) {
+          d.setUTCDate(d.getUTCDate() + 14);
+          route.depart_date_end = d.toISOString().slice(0, 10);
+        }
+      }
+      if (!route.trip_days && route.depart_date && route.return_date) {
+        const start = new Date(route.depart_date + "T00:00:00Z");
+        const end = new Date(route.return_date + "T00:00:00Z");
+        const diff = Math.round((end - start) / 86400000);
+        if (diff >= 1 && diff <= 365) route.trip_days = diff;
+      }
+      delete route.return_date;
+      renderRoutes();
+    }
+
+    function useExactDates(idx) {
+      const route = routes[idx];
+      delete route._dateRangeMode;
+      delete route.depart_date_end;
+      delete route.trip_days;
+      renderRoutes();
+    }
+
     function useMultiCity(idx) {
       const route = routes[idx];
+      delete route._dateRangeMode;
+      delete route.depart_date_end;
+      delete route.trip_days;
       const legs = [{
         origin: route.origin || "",
         destination: route.destination || "",
@@ -1005,6 +1095,8 @@
           origin: row.origin || "",
           destination: row.destination || "",
           depart_date: row.depart_date || "",
+          depart_date_end: row.depart_date_end || "",
+          trip_days: row.trip_days ? Number(row.trip_days) : null,
           return_date: row.return_date || "",
           legs: Array.isArray(row.legs) && row.legs.length ? row.legs : undefined,
           fallback_target_price: row.fallback_target_price ? Number(row.fallback_target_price) : null
@@ -1038,6 +1130,10 @@
             !leg.destination || !leg.destination.trim() ||
             !leg.depart_date
           );
+        }
+        const isRange = Boolean(r.depart_date_end || r._dateRangeMode);
+        if (isRange && (!r.depart_date_end || r.depart_date_end < r.depart_date)) {
+          return true;
         }
         return !(r.origin || (r.origins || []).length) ||
           !(r.destination || (r.destinations || []).length) ||
@@ -1083,6 +1179,7 @@
         for (let i = 0; i < routes.length; i++) {
           const r = routes[i];
           const isMulti = Array.isArray(r.legs) && r.legs.length > 0;
+          const isRange = !isMulti && Boolean(r.depart_date_end || r._dateRangeMode);
           const payload = {
             user_id: currentUser.id,
             name: r.name.trim(),
@@ -1090,7 +1187,9 @@
             origin: isMulti ? null : (r.origin || (r.origins || []).join(",")).trim().toUpperCase(),
             destination: isMulti ? null : (r.destination || (r.destinations || []).join(",")).trim().toUpperCase(),
             depart_date: isMulti ? null : r.depart_date,
-            return_date: isMulti ? null : (r.return_date || null),
+            depart_date_end: isRange ? r.depart_date_end : null,
+            trip_days: isRange && Number(r.trip_days) > 0 ? Math.round(Number(r.trip_days)) : null,
+            return_date: (isMulti || isRange) ? null : (r.return_date || null),
             legs: isMulti
               ? r.legs.map(leg => ({
                   origin: leg.origin.trim().toUpperCase(),

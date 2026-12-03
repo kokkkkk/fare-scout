@@ -19,6 +19,8 @@ create table if not exists public.routes (
   origin text,
   destination text,
   depart_date date,
+  depart_date_end date,
+  trip_days integer check (trip_days is null or (trip_days >= 1 and trip_days <= 365)),
   return_date date,
   legs jsonb,
   fallback_target_price numeric check (fallback_target_price is null or fallback_target_price > 0),
