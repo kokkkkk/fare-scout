@@ -282,22 +282,143 @@ def evaluate_alert(
     return None
 
 
-def send_email(subject: str, body: str):
+def build_route_key(route: dict, currency: str = "CAD") -> str:
+    curr = str(route.get("currency") or currency or "CAD").strip().upper()
+    if route.get("legs"):
+        parts = []
+        for leg in route["legs"]:
+            orig = ",".join(normalize_airports(leg.get("origin")))
+            dest = ",".join(normalize_airports(leg.get("destination")))
+            depart = str(leg.get("depart_date") or "").strip()
+            parts.append(f"{orig}-{dest}@{depart}")
+        return f"MULTI|{';'.join(parts)}|{curr}"
+
+    orig = ",".join(normalize_airports(route.get("origin")))
+    dest = ",".join(normalize_airports(route.get("destination")))
+    depart = str(route.get("depart_date") or "").strip()
+    ret = str(route.get("return_date") or "").strip() or "ONEWAY"
+    return f"SIMPLE|{orig}|{dest}|{depart}|{ret}|{curr}"
+
+
+class SupabaseRestClient:
+    def __init__(self, url: str, service_role_key: str):
+        self.base_url = url.rstrip("/") + "/rest/v1"
+        self.headers = {
+            "apikey": service_role_key,
+            "Content-Type": "application/json",
+        }
+        if not service_role_key.startswith("sb_"):
+            self.headers["Authorization"] = f"Bearer {service_role_key}"
+
+    def select(self, table: str, params: Optional[dict] = None) -> list[dict]:
+        resp = requests.get(
+            f"{self.base_url}/{table}",
+            headers={**self.headers, "Range": "0-9999"},
+            params=params or {},
+            timeout=30,
+        )
+        resp.raise_for_status()
+        return resp.json()
+
+    def insert(self, table: str, payload: dict):
+        resp = requests.post(
+            f"{self.base_url}/{table}",
+            headers={**self.headers, "Prefer": "return=minimal"},
+            json=payload,
+            timeout=30,
+        )
+        resp.raise_for_status()
+
+
+def send_email(subject: str, body: str, recipient: Optional[str] = None):
     sender = os.environ["GMAIL_USER"]
     password = os.environ["GMAIL_APP_PASSWORD"]
-    recipient = os.environ.get("ALERT_EMAIL", sender)
+    target_recipient = recipient or os.environ.get("ALERT_EMAIL", sender)
 
     msg = MIMEText(body, "plain", "utf-8")
     msg["Subject"] = subject
     msg["From"] = sender
-    msg["To"] = recipient
+    msg["To"] = target_recipient
 
     with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
         server.login(sender, password)
-        server.sendmail(sender, [recipient], msg.as_string())
+        server.sendmail(sender, [target_recipient], msg.as_string())
 
 
-def main():
+def run_supabase_mode(supabase_url: str, service_role_key: str):
+    client = SupabaseRestClient(supabase_url, service_role_key)
+    settings_rows = client.select("user_settings", {"select": "*"})
+    route_rows = client.select("routes", {"select": "*", "order": "created_at.asc"})
+
+    if not route_rows:
+        print("No routes configured in Supabase.")
+        return
+
+    settings_by_user = {row["user_id"]: row for row in settings_rows}
+    history_rows = client.select("price_history", {"select": "route_key,price", "order": "checked_at.asc"})
+    history_by_key: dict[str, list[float]] = {}
+    for row in history_rows:
+        try:
+            history_by_key.setdefault(row["route_key"], []).append(float(row["price"]))
+        except (KeyError, ValueError, TypeError):
+            continue
+
+    quote_cache: dict[str, Optional[FlightQuote]] = {}
+    alerts_by_email: dict[str, list[str]] = {}
+
+    for configured_route in route_rows:
+        user_id = configured_route.get("user_id")
+        user_settings = settings_by_user.get(user_id)
+        if not user_settings or not user_settings.get("alert_email"):
+            print(f"[Warn] Skipping route '{configured_route.get('name')}' (missing alert_email in user_settings)")
+            continue
+
+        alert_email = str(user_settings["alert_email"]).strip()
+        currency = user_settings.get("currency") or "CAD"
+        min_points = max(2, int(user_settings.get("min_data_points_for_sd") or 14))
+        fallback_discount_pct = float(user_settings.get("fallback_discount_pct") or 10)
+
+        for route in expand_routes(configured_route):
+            route_key = build_route_key(route, currency)
+            past_prices = history_by_key.get(route_key, [])
+
+            if route_key not in quote_cache:
+                quote = fetch_lowest_price(route, currency=currency)
+                quote_cache[route_key] = quote
+                if quote is not None:
+                    record = {"route_key": route_key, "price": quote.lowest_price}
+                    if quote.typical_low is not None:
+                        record["typical_low"] = quote.typical_low
+                    client.insert("price_history", record)
+
+            quote = quote_cache[route_key]
+            if quote is None:
+                continue
+
+            alert = evaluate_alert(
+                route=route,
+                quote=quote,
+                past_prices=past_prices,
+                currency=currency,
+                min_points=min_points,
+                fallback_discount_pct=fallback_discount_pct,
+            )
+            if alert:
+                alerts_by_email.setdefault(alert_email, []).append(alert)
+
+    if alerts_by_email:
+        for recipient, user_alerts in alerts_by_email.items():
+            send_email(
+                subject=f"✈️ Flight Price Alert ({len(user_alerts)} route(s) triggered)",
+                body="\n---\n".join(user_alerts),
+                recipient=recipient,
+            )
+            print(f"Alert email sent to {recipient} ({len(user_alerts)} route(s))!")
+    else:
+        print("Checked all Supabase routes. No deals triggered.")
+
+
+def run_local_mode():
     with open(CONFIG_FILE, "r", encoding="utf-8") as f:
         config = json.load(f)
 
@@ -337,6 +458,17 @@ def main():
         print("Alert email sent!")
     else:
         print("Checked all routes. No deals triggered.")
+
+
+def main():
+    supabase_url = os.environ.get("SUPABASE_URL", "").strip()
+    supabase_key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    if supabase_url and supabase_key:
+        print("[Info] Running in Supabase multi-user mode")
+        run_supabase_mode(supabase_url, supabase_key)
+    else:
+        print("[Info] Running in local config.json mode")
+        run_local_mode()
 
 
 if __name__ == "__main__":

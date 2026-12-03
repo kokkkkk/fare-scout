@@ -3,11 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Fare Scout — Route Config</title>
+  <title>Fare Scout — Flight Price Tracker</title>
   <style>
     :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --danger: #f87171; --border: #334155; }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; padding: 24px; background: var(--bg); color: var(--text); }
+    a { color: var(--accent); }
     .container { max-width: 820px; margin: 0 auto; }
     h1 { margin: 0 0 6px; font-size: 1.5rem; }
     p.sub { margin: 0 0 20px; color: var(--muted); font-size: 0.92rem; }
@@ -16,16 +17,19 @@
     label { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; }
     input, select { width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--border); background: #0f172a; color: var(--text); font-size: 0.92rem; }
     button { padding: 10px 16px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.9rem; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
     .btn-primary { background: var(--accent); color: #0f172a; }
     .btn-secondary { background: #334155; color: var(--text); }
     .btn-danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); padding: 6px 10px; }
-    .btn-danger:disabled { opacity: 0.45; cursor: not-allowed; }
     .route-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
     .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-    .status { font-size: 0.88rem; color: var(--accent); margin-left: 6px; }
-    .preset-bar { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
-    .chip { background: #0f172a; border: 1px solid var(--border); color: var(--muted); border-radius: 999px; padding: 3px 10px; font-size: 0.78rem; cursor: pointer; }
-    .chip:hover { border-color: var(--accent); color: var(--text); }
+    .status { font-size: 0.88rem; color: var(--accent); }
+    .auth-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+    .auth-row > div { flex: 1 1 240px; }
+    .signed-in-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .notice { font-size: 0.88rem; color: var(--muted); line-height: 1.5; }
+    .notice code { background: #0f172a; padding: 2px 6px; border-radius: 4px; color: var(--text); }
+    .hidden { display: none !important; }
     .legs { margin-top: 16px; }
     .leg { padding: 14px; margin: 10px 0; border: 1px solid var(--border); border-radius: 8px; }
     .leg-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
@@ -45,80 +49,101 @@
 </head>
 <body>
   <div class="container">
-    <h1>✈️ Fare Scout Config Editor</h1>
-    <p class="sub">Search by city or country, select one or more matching airports, and configure single or multi-city trips. Airport suggestions use <a href="https://ourairports.com/data/" target="_blank" rel="noopener noreferrer">OurAirports</a> scheduled-service data.</p>
+    <h1>✈️ Fare Scout</h1>
+    <p class="sub">Track flight prices automatically and get emailed when fares drop. Search by city or country using <a href="https://ourairports.com/data/" target="_blank" rel="noopener noreferrer">OurAirports</a> scheduled-service data.</p>
 
-    <!-- GitHub Connection -->
-    <div class="card">
-      <div class="grid">
-        <div>
-          <label>GitHub Username / Owner</label>
-          <input id="owner" placeholder="kokkkkk" />
-        </div>
-        <div>
-          <label>Repository Name</label>
-          <input id="repo" value="fare-scout" />
-        </div>
-        <div>
-          <label>Fine-Grained PAT (Contents: Read & Write)</label>
-          <input id="token" type="password" placeholder="github_pat_..." />
-        </div>
-      </div>
-      <div class="actions" style="margin-top: 12px;">
-        <button class="btn-secondary" onclick="loadConfig()">Load Current Config</button>
-        <span class="status" id="status"></span>
+    <!-- Setup Notice (shown until docs/supabase-config.js is filled in) -->
+    <div class="card hidden" id="setupNotice">
+      <div class="notice">
+        <strong>Supabase not configured yet.</strong><br/>
+        Paste your Supabase <code>url</code> and public <code>anonKey</code> into <code>docs/supabase-config.js</code>, then push to GitHub.
       </div>
     </div>
 
-    <!-- Global Settings -->
-    <div class="card">
-      <div class="grid">
-        <div>
-          <label>Currency</label>
-          <select id="currency" onchange="renderRoutes()">
-            <option value="CAD">CAD</option>
-            <option value="USD">USD</option>
-            <option value="EUR">EUR</option>
-            <option value="HKD">HKD</option>
-            <option value="TWD">TWD</option>
-          </select>
+    <!-- Account / Magic Link Auth -->
+    <div class="card" id="authCard">
+      <div id="signedOutView">
+        <div class="auth-row">
+          <div>
+            <label for="authEmail">Sign in with Email Magic Link</label>
+            <input id="authEmail" type="email" placeholder="you@example.com" onkeydown="if(event.key==='Enter') sendMagicLink()" />
+          </div>
+          <button class="btn-primary" id="magicLinkBtn" onclick="sendMagicLink()">Send Magic Link</button>
         </div>
-        <div>
-          <label>Min Data Points for 2 SD</label>
-          <input id="minPoints" type="number" min="2" value="14" oninput="renderRoutes()" />
+        <div class="status" id="authStatus" style="margin-top: 10px;"></div>
+      </div>
+
+      <div id="signedInView" class="hidden">
+        <div class="signed-in-bar">
+          <div>
+            Signed in as <strong id="userEmailDisplay"></strong>
+          </div>
+          <div class="actions">
+            <button class="btn-secondary" onclick="loadUserData()">Reload</button>
+            <button class="btn-danger" onclick="signOut()">Sign Out</button>
+          </div>
         </div>
-        <div>
-          <label>Auto Fallback Discount Below Avg (%)</label>
-          <input id="fallbackDiscount" type="number" min="1" max="90" value="10" oninput="renderRoutes()" />
-        </div>
+        <div class="status" id="status" style="margin-top: 10px;"></div>
       </div>
     </div>
 
-    <!-- Routes List -->
-    <div id="routesContainer"></div>
+    <!-- Main App (visible when signed in) -->
+    <div id="appSection" class="hidden">
+      <!-- Global Settings -->
+      <div class="card">
+        <div class="grid">
+          <div>
+            <label for="alertEmail">Alert Email</label>
+            <input id="alertEmail" type="email" placeholder="you@example.com" />
+          </div>
+          <div>
+            <label for="currency">Currency</label>
+            <select id="currency" onchange="onSettingsChanged()">
+              <option value="CAD">CAD</option>
+              <option value="USD">USD</option>
+              <option value="EUR">EUR</option>
+              <option value="HKD">HKD</option>
+              <option value="TWD">TWD</option>
+            </select>
+          </div>
+          <div>
+            <label for="minPoints">Min Data Points for 2 SD</label>
+            <input id="minPoints" type="number" min="2" value="14" oninput="renderRoutes()" />
+          </div>
+          <div>
+            <label for="fallbackDiscount">Auto Fallback Discount Below Avg (%)</label>
+            <input id="fallbackDiscount" type="number" min="1" max="90" value="10" oninput="renderRoutes()" />
+          </div>
+        </div>
+      </div>
 
-    <div class="actions">
-      <button class="btn-secondary" onclick="addRoute()">+ Add Route</button>
-      <button class="btn-primary" onclick="saveConfig()">Save & Commit to GitHub</button>
+      <!-- Routes List -->
+      <div id="routesContainer"></div>
+
+      <div class="actions">
+        <button class="btn-secondary" onclick="addRoute()">+ Add Route</button>
+        <button class="btn-primary" id="saveBtn" onclick="saveAll()">Save Changes</button>
+      </div>
     </div>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-config.js"></script>
   <script src="airports.js"></script>
   <script>
-    let currentSha = null;
+    let supabaseClient = null;
+    let currentUser = null;
     let routes = [];
+    let deletedRouteIds = [];
     let airportDirectoryPromise = null;
     let priceHistory = {};
     let historyLoaded = false;
 
-    // Restore saved connection fields from browser localStorage
-    ["owner", "repo", "token"].forEach(id => {
-      const saved = localStorage.getItem("farescout_" + id);
-      if (saved) document.getElementById(id).value = saved;
-      document.getElementById(id).addEventListener("input", e => {
-        localStorage.setItem("farescout_" + id, e.target.value.trim());
-      });
-    });
+    function setAuthStatus(msg, isError = false) {
+      const el = document.getElementById("authStatus");
+      el.style.color = isError ? "#f87171" : "#38bdf8";
+      el.textContent = msg;
+    }
 
     function setStatus(msg, isError = false) {
       const el = document.getElementById("status");
@@ -130,6 +155,88 @@
       return String(value ?? "").replace(/[&<>"']/g, char => ({
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
       })[char]);
+    }
+
+    function initSupabase() {
+      const cfg = window.FARESCOUT_SUPABASE || {};
+      if (!cfg.url || !cfg.anonKey) {
+        document.getElementById("setupNotice").classList.remove("hidden");
+        document.getElementById("authCard").classList.add("hidden");
+        return;
+      }
+
+      if (!window.supabase || !window.supabase.createClient) {
+        setAuthStatus("Failed to load Supabase SDK. Check your internet connection.", true);
+        return;
+      }
+
+      supabaseClient = window.supabase.createClient(cfg.url, cfg.anonKey);
+
+      supabaseClient.auth.onAuthStateChange((_event, session) => {
+        handleSession(session);
+      });
+
+      supabaseClient.auth.getSession().then(({ data, error }) => {
+        if (error) {
+          setAuthStatus("Auth error: " + error.message, true);
+          return;
+        }
+        handleSession(data.session);
+      });
+    }
+
+    async function handleSession(session) {
+      const nextUser = session && session.user ? session.user : null;
+      const changed = (nextUser ? nextUser.id : null) !== (currentUser ? currentUser.id : null);
+      currentUser = nextUser;
+
+      if (currentUser) {
+        document.getElementById("signedOutView").classList.add("hidden");
+        document.getElementById("signedInView").classList.remove("hidden");
+        document.getElementById("appSection").classList.remove("hidden");
+        document.getElementById("userEmailDisplay").textContent = currentUser.email || "";
+        if (changed) {
+          await loadUserData();
+        }
+      } else {
+        document.getElementById("signedOutView").classList.remove("hidden");
+        document.getElementById("signedInView").classList.add("hidden");
+        document.getElementById("appSection").classList.add("hidden");
+        routes = [];
+        deletedRouteIds = [];
+        priceHistory = {};
+        historyLoaded = false;
+        document.getElementById("routesContainer").innerHTML = "";
+      }
+    }
+
+    async function sendMagicLink() {
+      if (!supabaseClient) return;
+      const email = document.getElementById("authEmail").value.trim();
+      if (!email) return setAuthStatus("Enter your email address first.", true);
+
+      const btn = document.getElementById("magicLinkBtn");
+      btn.disabled = true;
+      setAuthStatus("Sending magic link...");
+      try {
+        const redirectTo = window.location.origin + window.location.pathname;
+        const { error } = await supabaseClient.auth.signInWithOtp({
+          email,
+          options: { emailRedirectTo: redirectTo }
+        });
+        if (error) throw error;
+        setAuthStatus("Magic link sent! Check your email and click the link to sign in.");
+      } catch (err) {
+        setAuthStatus("Sign-in failed: " + err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function signOut() {
+      if (!supabaseClient) return;
+      await supabaseClient.auth.signOut();
+      setAuthStatus("Signed out.");
     }
 
     function airportField(routeIdx, legIdx, field, label, value) {
@@ -258,84 +365,40 @@
       refreshRouteHint(routeIdx);
     }
 
-    function parseCsvLine(line) {
-      const cells = [];
-      let cur = "";
-      let inQuotes = false;
-      for (let i = 0; i < line.length; i++) {
-        const ch = line[i];
-        if (inQuotes) {
-          if (ch === '"' && line[i + 1] === '"') {
-            cur += '"';
-            i++;
-          } else if (ch === '"') {
-            inQuotes = false;
-          } else {
-            cur += ch;
-          }
-        } else if (ch === '"') {
-          inQuotes = true;
-        } else if (ch === ",") {
-          cells.push(cur);
-          cur = "";
-        } else {
-          cur += ch;
-        }
-      }
-      cells.push(cur);
-      return cells;
-    }
-
-    function parseHistoryCsv(csvText) {
-      const parsed = {};
-      const lines = String(csvText || "").split(/\r?\n/).filter(line => line.trim());
-      if (lines.length < 2) return parsed;
-      const header = parseCsvLine(lines[0]).map(col => col.trim().toLowerCase());
-      const routeIdx = header.indexOf("route");
-      const priceIdx = header.indexOf("price");
-      const typicalIdx = header.indexOf("typical_low");
-      if (routeIdx === -1 || priceIdx === -1) return parsed;
-
-      for (let i = 1; i < lines.length; i++) {
-        const row = parseCsvLine(lines[i]);
-        const name = (row[routeIdx] || "").trim();
-        const price = Number(row[priceIdx]);
-        if (!name || !Number.isFinite(price) || price <= 0) continue;
-        if (!parsed[name]) parsed[name] = { prices: [], latestTypicalLow: null };
-        parsed[name].prices.push(price);
-        if (typicalIdx !== -1 && row[typicalIdx] !== undefined && row[typicalIdx].trim() !== "") {
-          const tLow = Number(row[typicalIdx]);
-          if (Number.isFinite(tLow) && tLow > 0) {
-            parsed[name].latestTypicalLow = tLow;
-          }
-        }
-      }
-      return parsed;
-    }
-
     function splitCodes(value) {
       const raw = Array.isArray(value) ? value.join(",") : String(value || "");
       return raw.split(",").map(s => s.trim().toUpperCase()).filter(Boolean);
     }
 
-    function expandedSeriesKeys(route) {
-      const baseName = (route.name || "").trim();
-      if (!baseName) return [];
+    function expandedSeriesKeys(route, currency) {
+      const curr = String(currency || "CAD").trim().toUpperCase();
       if (Array.isArray(route.legs) && route.legs.length > 0) {
-        return [{ key: baseName, label: null }];
+        const parts = route.legs.map(leg => {
+          const orig = splitCodes(leg.origin).join(",");
+          const dest = splitCodes(leg.destination).join(",");
+          const depart = String(leg.depart_date || "").trim();
+          return `${orig}-${dest}@${depart}`;
+        });
+        return [{ key: `MULTI|${parts.join(";")}|${curr}`, label: null }];
       }
+
       const origins = splitCodes(route.origin || route.origins);
       const destinations = splitCodes(route.destination || route.destinations);
-      if (origins.length > 1 || destinations.length > 1) {
-        const pairs = [];
-        for (const o of origins) {
-          for (const d of destinations) {
-            pairs.push({ key: `${baseName} (${o}-${d})`, label: `${o}-${d}` });
-          }
+      const depart = String(route.depart_date || "").trim();
+      const ret = String(route.return_date || "").trim() || "ONEWAY";
+      if (!origins.length || !destinations.length || !depart) return [];
+
+      const pairs = [];
+      const multiPair = origins.length > 1 || destinations.length > 1;
+      for (const o of origins) {
+        for (const d of destinations) {
+          pairs.push({
+            key: `SIMPLE|${o}|${d}|${depart}|${ret}|${curr}`,
+            label: multiPair ? `${o}-${d}` : null
+          });
         }
-        return pairs.length ? pairs : [{ key: baseName, label: null }];
       }
-      return [{ key: baseName, label: null }];
+      return pairs;
     }
 
     function formatSeriesTarget(entry, currency, minPoints, discountPct, manualTarget) {
@@ -368,7 +431,7 @@
       const discountPct = Number(document.getElementById("fallbackDiscount").value) || 10;
       const manualTarget = Number(route.fallback_target_price) > 0 ? Number(route.fallback_target_price) : 0;
 
-      const seriesList = expandedSeriesKeys(route);
+      const seriesList = expandedSeriesKeys(route, currency);
       const matched = seriesList
         .map(({ key, label }) => ({ label, entry: priceHistory[key] }))
         .filter(item => item.entry && item.entry.prices.length > 0);
@@ -385,7 +448,7 @@
       }
 
       if (!historyLoaded) {
-        return `Auto: uses Google Flights typical low, else -${escapeHtml(discountPct)}% below avg (load config to view history)`;
+        return `Auto: uses Google Flights typical low, else -${escapeHtml(discountPct)}% below avg`;
       }
       return `No checks recorded yet · Auto target uses Google Flights typical low, else -${escapeHtml(discountPct)}% below avg`;
     }
@@ -409,9 +472,19 @@
       refreshRouteHint(idx);
     }
 
+    async function onSettingsChanged() {
+      await loadPriceHistoryForRoutes();
+      renderRoutes();
+    }
+
     function renderRoutes() {
       const container = document.getElementById("routesContainer");
       container.innerHTML = "";
+      if (!routes.length) {
+        container.innerHTML = `<div class="card"><div class="notice">No routes yet. Click <strong>+ Add Route</strong> below to start tracking a flight.</div></div>`;
+        return;
+      }
+
       routes.forEach((r, idx) => {
         const div = document.createElement("div");
         div.className = "card";
@@ -430,7 +503,7 @@
                     ${airportField(idx, legIdx, "destination", "To airport(s)", leg.destination)}
                     <div>
                       <label>Departure date</label>
-                      <input type="date" value="${escapeHtml(leg.depart_date)}" oninput="routes[${idx}].legs[${legIdx}].depart_date = this.value" />
+                      <input type="date" value="${escapeHtml(leg.depart_date)}" oninput="routes[${idx}].legs[${legIdx}].depart_date = this.value; refreshRouteHint(${idx})" />
                     </div>
                   </div>
                 </div>
@@ -445,11 +518,11 @@
               ${airportField(idx, null, "destination", "Destination airport(s)", r.destination || r.destinations)}
               <div>
                 <label>Depart Date</label>
-                <input type="date" value="${escapeHtml(r.depart_date)}" oninput="routes[${idx}].depart_date = this.value" />
+                <input type="date" value="${escapeHtml(r.depart_date)}" oninput="routes[${idx}].depart_date = this.value; refreshRouteHint(${idx})" />
               </div>
               <div>
                 <label>Return Date (blank = one-way)</label>
-                <input type="date" value="${escapeHtml(r.return_date)}" oninput="routes[${idx}].return_date = this.value" />
+                <input type="date" value="${escapeHtml(r.return_date)}" oninput="routes[${idx}].return_date = this.value; refreshRouteHint(${idx})" />
               </div>
             </div>
             <div class="mode-actions">
@@ -537,55 +610,104 @@
     }
 
     function removeRoute(idx) {
-      routes.splice(idx, 1);
+      const [removed] = routes.splice(idx, 1);
+      if (removed && removed.id) {
+        deletedRouteIds.push(removed.id);
+      }
       renderRoutes();
     }
 
-    async function loadConfig() {
-      const owner = document.getElementById("owner").value.trim();
-      const repo = document.getElementById("repo").value.trim();
-      const token = document.getElementById("token").value.trim();
-      if (!owner || !repo || !token) return setStatus("Enter owner, repo, and token first.", true);
-
-      setStatus("Loading config & price history...");
-      try {
-        const [configRes, historyRes] = await Promise.all([
-          fetch(`https://api.github.com/repos/${owner}/${repo}/contents/config.json`, {
-            headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" }
-          }),
-          fetch(`https://api.github.com/repos/${owner}/${repo}/contents/history.csv`, {
-            headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github.raw+json" }
-          }).catch(() => null)
-        ]);
-        if (!configRes.ok) throw new Error(`HTTP ${configRes.status}`);
-        const data = await configRes.json();
-        currentSha = data.sha;
-        const decoded = JSON.parse(decodeURIComponent(escape(atob(data.content.replace(/\n/g, "")))));
-
-        if (historyRes && historyRes.ok) {
-          const csvText = await historyRes.text();
-          priceHistory = parseHistoryCsv(csvText);
-        } else {
-          priceHistory = {};
-        }
+    async function loadPriceHistoryForRoutes() {
+      if (!supabaseClient || !currentUser) return;
+      const currency = document.getElementById("currency").value || "CAD";
+      const keySet = new Set();
+      routes.forEach(r => {
+        expandedSeriesKeys(r, currency).forEach(({ key }) => keySet.add(key));
+      });
+      const keys = Array.from(keySet);
+      priceHistory = {};
+      if (!keys.length) {
         historyLoaded = true;
+        return;
+      }
 
-        document.getElementById("currency").value = decoded.currency || "CAD";
-        document.getElementById("minPoints").value = decoded.min_data_points_for_sd || 14;
-        document.getElementById("fallbackDiscount").value = decoded.fallback_discount_pct ?? 10;
-        routes = decoded.routes || [];
+      const { data, error } = await supabaseClient
+        .from("price_history")
+        .select("route_key, price, typical_low, checked_at")
+        .in("route_key", keys)
+        .order("checked_at", { ascending: true });
+
+      if (!error && Array.isArray(data)) {
+        data.forEach(row => {
+          const p = Number(row.price);
+          if (!row.route_key || !Number.isFinite(p) || p <= 0) return;
+          if (!priceHistory[row.route_key]) {
+            priceHistory[row.route_key] = { prices: [], latestTypicalLow: null };
+          }
+          priceHistory[row.route_key].prices.push(p);
+          const tLow = Number(row.typical_low);
+          if (Number.isFinite(tLow) && tLow > 0) {
+            priceHistory[row.route_key].latestTypicalLow = tLow;
+          }
+        });
+      }
+      historyLoaded = true;
+    }
+
+    async function loadUserData() {
+      if (!supabaseClient || !currentUser) return;
+      setStatus("Loading your routes & price history...");
+      deletedRouteIds = [];
+
+      try {
+        const [settingsRes, routesRes] = await Promise.all([
+          supabaseClient
+            .from("user_settings")
+            .select("*")
+            .eq("user_id", currentUser.id)
+            .maybeSingle(),
+          supabaseClient
+            .from("routes")
+            .select("*")
+            .eq("user_id", currentUser.id)
+            .order("created_at", { ascending: true })
+        ]);
+
+        if (settingsRes.error) throw settingsRes.error;
+        if (routesRes.error) throw routesRes.error;
+
+        const s = settingsRes.data || {};
+        document.getElementById("alertEmail").value = s.alert_email || currentUser.email || "";
+        document.getElementById("currency").value = s.currency || "CAD";
+        document.getElementById("minPoints").value = s.min_data_points_for_sd || 14;
+        document.getElementById("fallbackDiscount").value = s.fallback_discount_pct ?? 10;
+
+        routes = (routesRes.data || []).map(row => ({
+          id: row.id,
+          name: row.name || "",
+          origin: row.origin || "",
+          destination: row.destination || "",
+          depart_date: row.depart_date || "",
+          return_date: row.return_date || "",
+          legs: Array.isArray(row.legs) && row.legs.length ? row.legs : undefined,
+          fallback_target_price: row.fallback_target_price ? Number(row.fallback_target_price) : null
+        }));
+
+        await loadPriceHistoryForRoutes();
         renderRoutes();
-        setStatus("Loaded config.json and price history.");
+        setStatus("Loaded your settings and routes.");
       } catch (err) {
         setStatus("Load failed: " + err.message, true);
       }
     }
 
-    async function saveConfig() {
-      const owner = document.getElementById("owner").value.trim();
-      const repo = document.getElementById("repo").value.trim();
-      const token = document.getElementById("token").value.trim();
-      if (!owner || !repo || !token) return setStatus("Enter owner, repo, and token first.", true);
+    async function saveAll() {
+      if (!supabaseClient || !currentUser) return;
+
+      const alertEmail = document.getElementById("alertEmail").value.trim();
+      if (!alertEmail) {
+        return setStatus("Enter an Alert Email before saving.", true);
+      }
 
       const incompleteRoute = routes.findIndex(r => {
         if (!r.name || !r.name.trim()) return true;
@@ -604,60 +726,86 @@
         return setStatus(`Complete the route name, airports, and dates for Route #${incompleteRoute + 1}.`, true);
       }
 
-      const cleanRoutes = routes.map(r => {
-        const item = {
-          name: (r.name || "").trim()
-        };
-        if (Number(r.fallback_target_price) > 0) {
-          item.fallback_target_price = Number(r.fallback_target_price);
-        }
-
-        if (r.legs && r.legs.length) {
-          item.legs = r.legs.map(leg => ({
-            origin: leg.origin.trim().toUpperCase(),
-            destination: leg.destination.trim().toUpperCase(),
-            depart_date: leg.depart_date
-          }));
-        } else {
-          item.origin = (r.origin || (r.origins || []).join(",")).trim().toUpperCase();
-          item.destination = (r.destination || (r.destinations || []).join(",")).trim().toUpperCase();
-          item.depart_date = r.depart_date;
-          if (r.return_date) item.return_date = r.return_date;
-        }
-        return item;
-      });
-
-      const payload = {
-        currency: document.getElementById("currency").value,
-        min_data_points_for_sd: Number(document.getElementById("minPoints").value) || 14,
-        fallback_discount_pct: Number(document.getElementById("fallbackDiscount").value) || 10,
-        routes: cleanRoutes
-      };
-
-      const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(payload, null, 2) + "\n")));
-      setStatus("Committing to GitHub...");
+      const saveBtn = document.getElementById("saveBtn");
+      saveBtn.disabled = true;
+      setStatus("Saving to Supabase...");
 
       try {
-        const body = { message: "Update config.json via Fare Scout UI", content: encoded };
-        if (currentSha) body.sha = currentSha;
+        const settingsPayload = {
+          user_id: currentUser.id,
+          alert_email: alertEmail,
+          currency: document.getElementById("currency").value,
+          min_data_points_for_sd: Math.max(2, Number(document.getElementById("minPoints").value) || 14),
+          fallback_discount_pct: Number(document.getElementById("fallbackDiscount").value) || 10,
+          updated_at: new Date().toISOString()
+        };
 
-        const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/config.json`, {
-          method: "PUT",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            Accept: "application/vnd.github+json",
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify(body)
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const result = await res.json();
-        currentSha = result.content.sha;
-        setStatus("Saved! config.json updated on main.");
+        const { error: settingsErr } = await supabaseClient
+          .from("user_settings")
+          .upsert(settingsPayload, { onConflict: "user_id" });
+        if (settingsErr) throw settingsErr;
+
+        if (deletedRouteIds.length) {
+          const { error: delErr } = await supabaseClient
+            .from("routes")
+            .delete()
+            .in("id", deletedRouteIds)
+            .eq("user_id", currentUser.id);
+          if (delErr) throw delErr;
+          deletedRouteIds = [];
+        }
+
+        const nowIso = new Date().toISOString();
+        for (let i = 0; i < routes.length; i++) {
+          const r = routes[i];
+          const isMulti = Array.isArray(r.legs) && r.legs.length > 0;
+          const payload = {
+            user_id: currentUser.id,
+            name: r.name.trim(),
+            fallback_target_price: Number(r.fallback_target_price) > 0 ? Number(r.fallback_target_price) : null,
+            origin: isMulti ? null : (r.origin || (r.origins || []).join(",")).trim().toUpperCase(),
+            destination: isMulti ? null : (r.destination || (r.destinations || []).join(",")).trim().toUpperCase(),
+            depart_date: isMulti ? null : r.depart_date,
+            return_date: isMulti ? null : (r.return_date || null),
+            legs: isMulti
+              ? r.legs.map(leg => ({
+                  origin: leg.origin.trim().toUpperCase(),
+                  destination: leg.destination.trim().toUpperCase(),
+                  depart_date: leg.depart_date
+                }))
+              : null,
+            updated_at: nowIso
+          };
+
+          if (r.id) {
+            const { error } = await supabaseClient
+              .from("routes")
+              .update(payload)
+              .eq("id", r.id)
+              .eq("user_id", currentUser.id);
+            if (error) throw error;
+          } else {
+            const { data, error } = await supabaseClient
+              .from("routes")
+              .insert(payload)
+              .select("id")
+              .single();
+            if (error) throw error;
+            r.id = data.id;
+          }
+        }
+
+        await loadPriceHistoryForRoutes();
+        renderRoutes();
+        setStatus("Saved! Your routes and alert preferences are up to date.");
       } catch (err) {
         setStatus("Save failed: " + err.message, true);
+      } finally {
+        saveBtn.disabled = false;
       }
     }
+
+    initSupabase();
   </script>
 </body>
 </html>
