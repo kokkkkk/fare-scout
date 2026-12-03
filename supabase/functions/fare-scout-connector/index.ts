@@ -21,6 +21,7 @@ function jsonResponse(body: unknown, status = 200, extraHeaders: Record<string, 
 function buildProtectedResourceMetadata(baseServerUrl: string, supabaseUrl: string) {
   return {
     resource: baseServerUrl,
+    resource_name: "Fare Scout",
     authorization_servers: [`${supabaseUrl.replace(/\/$/, "")}/auth/v1`],
     bearer_methods_supported: ["header"],
     scopes_supported: ["openid", "email", "profile"],
