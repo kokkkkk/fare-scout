@@ -724,6 +724,10 @@
 
           const offers = (details && Array.isArray(details.top_offers)) ? details.top_offers : [];
           const bestDates = (details && Array.isArray(details.best_dates)) ? details.best_dates : [];
+          const resolvedExtras = mergeExtraLegs(route, details);
+          const extraTotal = resolvedExtras.reduce((s, item) => s + (Number(item.price) > 0 ? Number(item.price) : 0), 0);
+          const hasExtras = resolvedExtras.length > 0;
+
           const offersHtml = bestDates.length
             ? `<div class="offers-title">Cheapest Dates in Range (Top ${bestDates.length})</div>
                <div class="offers-list">${bestDates.map(item => renderBestDateCard(item, route, currency)).join("")}</div>`
@@ -731,6 +735,16 @@
               ? `<div class="offers-title">Reference Flights (Cheapest from Latest Check)</div>
                  <div class="offers-list">${offers.map(o => renderOfferCard(o, currency, gFlightsUrl)).join("")}</div>`
               : `<div class="notice">Flight details (airlines, stops &amp; cheapest dates) will appear here after the next price check.</div>`;
+
+          const extrasHtml = hasExtras
+            ? `<div class="offers-title" style="margin-top: 14px;">Extra Transport (Train / Bus / Ferry)</div>
+               <div class="offers-list">${resolvedExtras.map(item => renderExtraLegCard(item, currency)).join("")}</div>`
+            : "";
+
+          const latestDisplay = latest + extraTotal;
+          const avgDisplay = avg + extraTotal;
+          const lowestDisplay = lowest + extraTotal;
+          const targetDisplay = targetInfo.value + extraTotal;
 
           card.innerHTML = `
             <div class="dash-header">
@@ -742,23 +756,23 @@
             </div>
             <div class="kpi-grid">
               <div class="kpi">
-                <div class="kpi-label">Latest Price</div>
-                <div class="kpi-value ${latest <= targetInfo.value ? "good" : "accent"}">${Math.round(latest)} ${escapeHtml(currency)}</div>
-                <div class="kpi-meta">${escapeHtml(lastChecked || "Latest check")}</div>
+                <div class="kpi-label">${extraTotal > 0 ? "Total Trip Cost" : "Latest Price"}</div>
+                <div class="kpi-value ${latest <= targetInfo.value ? "good" : "accent"}">${Math.round(latestDisplay)} ${escapeHtml(currency)}</div>
+                <div class="kpi-meta">${extraTotal > 0 ? `Flight ${Math.round(latest)} + Extra ${Math.round(extraTotal)}` : escapeHtml(lastChecked || "Latest check")}</div>
               </div>
               <div class="kpi">
-                <div class="kpi-label">Average</div>
-                <div class="kpi-value">${Math.round(avg)} ${escapeHtml(currency)}</div>
+                <div class="kpi-label">${extraTotal > 0 ? "Average Total" : "Average"}</div>
+                <div class="kpi-value">${Math.round(avgDisplay)} ${escapeHtml(currency)}</div>
                 <div class="kpi-meta">${prices.length} ${prices.length === 1 ? "check" : "checks"}</div>
               </div>
               <div class="kpi">
-                <div class="kpi-label">Lowest Seen</div>
-                <div class="kpi-value good">${Math.round(lowest)} ${escapeHtml(currency)}</div>
+                <div class="kpi-label">${extraTotal > 0 ? "Lowest Total" : "Lowest Seen"}</div>
+                <div class="kpi-value good">${Math.round(lowestDisplay)} ${escapeHtml(currency)}</div>
                 <div class="kpi-meta">All-time low</div>
               </div>
               <div class="kpi">
-                <div class="kpi-label">Alert Target</div>
-                <div class="kpi-value">&le; ${targetInfo.value} ${escapeHtml(currency)}</div>
+                <div class="kpi-label">${extraTotal > 0 ? "Total Alert Target" : "Alert Target"}</div>
+                <div class="kpi-value">&le; ${targetDisplay} ${escapeHtml(currency)}</div>
                 <div class="kpi-meta">${escapeHtml(targetInfo.label)}</div>
               </div>
             </div>
@@ -766,6 +780,7 @@
               <canvas id="${chartId}"></canvas>
             </div>
             ${offersHtml}
+            ${extrasHtml}
           `;
           container.appendChild(card);
 
@@ -773,8 +788,8 @@
             const ctx = document.getElementById(chartId);
             if (ctx) {
               const labels = points.map(pt => formatShortDate(pt.checkedAt));
-              const seriesPrices = points.map(pt => pt.price);
-              const targetLine = points.map(() => targetInfo.value);
+              const seriesPrices = points.map(pt => pt.price + extraTotal);
+              const targetLine = points.map(() => targetDisplay);
 
               const chart = new window.Chart(ctx, {
                 type: "line",
@@ -782,7 +797,7 @@
                   labels,
                   datasets: [
                     {
-                      label: `Lowest Fare (${currency})`,
+                      label: extraTotal > 0 ? `Total Trip Cost (${currency})` : `Lowest Fare (${currency})`,
                       data: seriesPrices,
                       borderColor: "#38bdf8",
                       backgroundColor: "rgba(56, 189, 248, 0.14)",
@@ -792,7 +807,7 @@
                       pointBackgroundColor: "#38bdf8"
                     },
                     {
-                      label: `Alert Target (${targetInfo.value} ${currency})`,
+                      label: `Alert Target (${targetDisplay} ${currency})`,
                       data: targetLine,
                       borderColor: "#4ade80",
                       borderDash: [6, 4],
@@ -819,6 +834,53 @@
           }
         });
       });
+    }
+
+    function mergeExtraLegs(route, details) {
+      const configured = Array.isArray(route.extra_legs) ? route.extra_legs : [];
+      const estimated = (details && Array.isArray(details.extra_estimates)) ? details.extra_estimates : [];
+      if (!configured.length) return [];
+      return configured.map((leg, i) => {
+        const est = estimated[i] || {};
+        const manualPrice = Number(leg.price) > 0 ? Number(leg.price) : null;
+        const estPrice = Number(est.price) > 0 ? Number(est.price) : null;
+        const mode = leg.mode || "train";
+        const from = leg.from || "";
+        const to = leg.to || "";
+        const label = leg.label || `${mode[0].toUpperCase() + mode.slice(1)}: ${from} → ${to}`;
+        const url = leg.url || est.url || `https://www.google.com/search?q=${encodeURIComponent(`${from} to ${to} ${mode} tickets`)}`;
+        return {
+          label,
+          mode,
+          from,
+          to,
+          round_trip: leg.round_trip !== false,
+          price: manualPrice || estPrice,
+          estimated: !manualPrice,
+          url
+        };
+      });
+    }
+
+    function renderExtraLegCard(item, currency) {
+      const tripTag = item.round_trip ? "Round-trip" : "One-way";
+      const priceText = item.price > 0
+        ? `${item.estimated ? "~" : ""}${Math.round(item.price)} ${escapeHtml(currency)}`
+        : "Auto-estimating on next check";
+      const badge = item.estimated
+        ? `<span class="badge">Auto-estimate</span>`
+        : `<span class="badge nonstop">Your price</span>`;
+      return `<div class="offer-card">
+        <div class="offer-top">
+          <div class="offer-price" style="${item.price > 0 ? "" : "color: var(--muted); font-size: 0.88rem;"}">${priceText}</div>
+          <div class="offer-meta">
+            <strong>${escapeHtml(item.label)}</strong>
+            <span class="badge">${escapeHtml(tripTag)}</span>
+            ${badge}
+            <a class="btn-link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">Check / Book ↗</a>
+          </div>
+        </div>
+      </div>`;
     }
 
     function renderRoutes() {
@@ -896,6 +958,57 @@
                 <button class="btn-secondary" onclick="useMultiCity(${idx})">+ Add multi-city flights</button>
               </div>`;
         const manualValue = Number(r.fallback_target_price) > 0 ? escapeHtml(r.fallback_target_price) : "";
+        const extras = Array.isArray(r.extra_legs) ? r.extra_legs : [];
+        const extrasEditorHtml = `
+          <div class="legs">
+            ${extras.length ? `<strong>Extra transport (Train / Bus / Ferry)</strong>` : ""}
+            ${extras.map((ex, exIdx) => `
+              <div class="leg">
+                <div class="leg-header">
+                  <strong>Extra Leg #${exIdx + 1}</strong>
+                  <button type="button" class="btn-danger" onclick="removeExtraLeg(${idx}, ${exIdx})">Remove</button>
+                </div>
+                <div class="grid">
+                  <div>
+                    <label>Transport Type</label>
+                    <select onchange="routes[${idx}].extra_legs[${exIdx}].mode = this.value">
+                      <option value="train" ${(ex.mode || "train") === "train" ? "selected" : ""}>Train</option>
+                      <option value="bus" ${ex.mode === "bus" ? "selected" : ""}>Bus</option>
+                      <option value="ferry" ${ex.mode === "ferry" ? "selected" : ""}>Ferry</option>
+                      <option value="regional flight" ${ex.mode === "regional flight" ? "selected" : ""}>Regional Flight</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label>Trip Type</label>
+                    <select onchange="routes[${idx}].extra_legs[${exIdx}].round_trip = (this.value === 'rt')">
+                      <option value="rt" ${ex.round_trip !== false ? "selected" : ""}>Round-trip</option>
+                      <option value="ow" ${ex.round_trip === false ? "selected" : ""}>One-way</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label>From (City / Station)</label>
+                    <input value="${escapeHtml(ex.from)}" oninput="routes[${idx}].extra_legs[${exIdx}].from = this.value" placeholder="Winnipeg" />
+                  </div>
+                  <div>
+                    <label>To (City / Station)</label>
+                    <input value="${escapeHtml(ex.to)}" oninput="routes[${idx}].extra_legs[${exIdx}].to = this.value" placeholder="Churchill" />
+                  </div>
+                  <div>
+                    <label>Price Override (blank = Auto-estimate)</label>
+                    <input type="number" min="1" value="${Number(ex.price) > 0 ? escapeHtml(ex.price) : ""}" oninput="routes[${idx}].extra_legs[${exIdx}].price = this.value.trim() ? Number(this.value) : null" placeholder="Auto" />
+                  </div>
+                  <div>
+                    <label>Booking Link (optional)</label>
+                    <input type="url" value="${escapeHtml(ex.url)}" oninput="routes[${idx}].extra_legs[${exIdx}].url = this.value" placeholder="https://www.viarail.ca/en" />
+                  </div>
+                </div>
+              </div>
+            `).join("")}
+            <div class="mode-actions">
+              <button type="button" class="btn-secondary" onclick="addExtraLeg(${idx})">🚆 + Add train / bus / ferry</button>
+            </div>
+          </div>
+        `;
         div.innerHTML = `
           <div class="route-header">
             <strong>Route #${idx + 1}</strong>
@@ -904,7 +1017,7 @@
           <div class="grid">
             <div>
               <label>Route Label</label>
-              <input value="${escapeHtml(r.name)}" oninput="updateRouteName(${idx}, this.value)" placeholder="Toronto to Budapest" />
+              <input value="${escapeHtml(r.name)}" oninput="updateRouteName(${idx}, this.value)" placeholder="Toronto to Churchill" />
             </div>
             <div>
               <label>Max Price Alert (optional — blank = Auto)</label>
@@ -913,9 +1026,29 @@
             </div>
           </div>
           ${itineraryFields}
+          ${extrasEditorHtml}
         `;
         container.appendChild(div);
       });
+    }
+
+    function addExtraLeg(idx) {
+      if (!Array.isArray(routes[idx].extra_legs)) routes[idx].extra_legs = [];
+      routes[idx].extra_legs.push({
+        mode: "train",
+        round_trip: true,
+        from: "",
+        to: "",
+        price: null,
+        url: ""
+      });
+      renderRoutes();
+    }
+
+    function removeExtraLeg(idx, extraIdx) {
+      if (!Array.isArray(routes[idx].extra_legs)) return;
+      routes[idx].extra_legs.splice(extraIdx, 1);
+      renderRoutes();
     }
 
     function useDateRange(idx) {
@@ -1099,6 +1232,7 @@
           trip_days: row.trip_days ? Number(row.trip_days) : null,
           return_date: row.return_date || "",
           legs: Array.isArray(row.legs) && row.legs.length ? row.legs : undefined,
+          extra_legs: Array.isArray(row.extra_legs) && row.extra_legs.length ? row.extra_legs : [],
           fallback_target_price: row.fallback_target_price ? Number(row.fallback_target_price) : null
         }));
 
@@ -1180,6 +1314,22 @@
           const r = routes[i];
           const isMulti = Array.isArray(r.legs) && r.legs.length > 0;
           const isRange = !isMulti && Boolean(r.depart_date_end || r._dateRangeMode);
+          const cleanExtras = (Array.isArray(r.extra_legs) ? r.extra_legs : [])
+            .filter(ex => (ex.from && ex.from.trim()) || (ex.to && ex.to.trim()) || Number(ex.price) > 0)
+            .map(ex => {
+              const mode = (ex.mode || "train").trim().toLowerCase();
+              const from = (ex.from || "").trim();
+              const to = (ex.to || "").trim();
+              return {
+                mode,
+                round_trip: ex.round_trip !== false,
+                from,
+                to,
+                label: `${mode[0].toUpperCase() + mode.slice(1)}: ${from} → ${to}`,
+                price: Number(ex.price) > 0 ? Number(ex.price) : null,
+                url: (ex.url || "").trim() || null
+              };
+            });
           const payload = {
             user_id: currentUser.id,
             name: r.name.trim(),
@@ -1197,6 +1347,7 @@
                   depart_date: leg.depart_date
                 }))
               : null,
+            extra_legs: cleanExtras.length ? cleanExtras : null,
             updated_at: nowIso
           };
 

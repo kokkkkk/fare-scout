@@ -1,6 +1,7 @@
 import csv
 import json
 import os
+import re
 import smtplib
 import statistics
 from dataclasses import dataclass
@@ -329,7 +330,154 @@ def append_history(route_name: str, price: float, typical_low: Optional[float] =
         ])
 
 
-def format_alert_footer(quote: FlightQuote) -> str:
+def _extract_prices_from_text(text: str) -> list[float]:
+    if not text:
+        return []
+    # Match currency-prefixed or currency-suffixed prices like $250, CA$320, CAD 280, €45, £60, 250 CAD
+    pattern = re.compile(
+        r"(?:(?:CA|US|AU|HK|NT)?\$|€|£|¥|\b(?:CAD|USD|EUR|GBP|HKD|TWD)\s*)\s*(\d{1,4}(?:,\d{3})?(?:\.\d{1,2})?)"
+        r"|(\d{1,4}(?:,\d{3})?(?:\.\d{1,2})?)\s*(?:CAD|USD|EUR|GBP|HKD|TWD)\b",
+        re.IGNORECASE,
+    )
+    found = []
+    for m in pattern.finditer(text):
+        raw = (m.group(1) or m.group(2) or "").replace(",", "")
+        try:
+            val = float(raw)
+        except ValueError:
+            continue
+        # Ignore implausible noise (tiny fees or years like 2026/2027)
+        if 5 <= val <= 15000 and val not in (2024, 2025, 2026, 2027, 2028, 2029, 2030):
+            found.append(val)
+    return found
+
+
+def estimate_extra_leg(leg: dict, currency: str, cache: dict) -> dict:
+    origin = str(leg.get("from") or "").strip()
+    dest = str(leg.get("to") or "").strip()
+    mode = str(leg.get("mode") or "train").strip().lower()
+    round_trip = bool(leg.get("round_trip", True))
+    label = str(leg.get("label") or f"{mode.title()}: {origin} -> {dest}").strip()
+    manual_price = leg.get("price")
+    manual_url = str(leg.get("url") or "").strip() or None
+
+    if isinstance(manual_price, (int, float)) and manual_price > 0:
+        return {
+            "label": label,
+            "from": origin,
+            "to": dest,
+            "mode": mode,
+            "round_trip": round_trip,
+            "price": float(manual_price),
+            "estimated": False,
+            "url": manual_url,
+        }
+
+    if not origin or not dest:
+        return {
+            "label": label,
+            "from": origin,
+            "to": dest,
+            "mode": mode,
+            "round_trip": round_trip,
+            "price": None,
+            "estimated": True,
+            "url": manual_url,
+        }
+
+    cache_key = (origin.lower(), dest.lower(), mode, round_trip, currency.upper())
+    if cache_key in cache:
+        cached = dict(cache[cache_key])
+        cached["label"] = label
+        if manual_url:
+            cached["url"] = manual_url
+        return cached
+
+    api_key = os.environ.get("SERPAPI_KEY")
+    result = {
+        "label": label,
+        "from": origin,
+        "to": dest,
+        "mode": mode,
+        "round_trip": round_trip,
+        "price": None,
+        "estimated": True,
+        "url": manual_url,
+    }
+    if not api_key:
+        cache[cache_key] = result
+        return result
+
+    try:
+        query = f"{origin} to {dest} {mode} ticket price {currency}"
+        resp = requests.get(
+            "https://serpapi.com/search",
+            params={"engine": "google", "q": query, "hl": "en", "num": 6, "api_key": api_key},
+            timeout=25,
+        )
+        resp.raise_for_status()
+        data = resp.json()
+
+        one_way_prices: list[float] = []
+        round_trip_prices: list[float] = []
+        best_url = manual_url
+
+        snippets = []
+        answer_box = data.get("answer_box")
+        if isinstance(answer_box, dict):
+            for k in ("answer", "snippet", "result"):
+                if isinstance(answer_box.get(k), str):
+                    snippets.append((answer_box[k], answer_box.get("link")))
+
+        for item in data.get("organic_results") or []:
+            if not isinstance(item, dict):
+                continue
+            link = item.get("link")
+            text = " ".join(str(item.get(k) or "") for k in ("title", "snippet"))
+            if text.strip():
+                snippets.append((text, link))
+
+        for text, link in snippets:
+            prices = _extract_prices_from_text(text)
+            if not prices:
+                continue
+            lower = text.lower()
+            if not best_url and isinstance(link, str) and link.startswith("http"):
+                best_url = link
+            if "round trip" in lower or "round-trip" in lower or "return" in lower:
+                round_trip_prices.extend(prices)
+            else:
+                one_way_prices.extend(prices)
+
+        est_price: Optional[float] = None
+        if round_trip and round_trip_prices:
+            est_price = round(statistics.median(round_trip_prices))
+        elif one_way_prices:
+            base = statistics.median(one_way_prices)
+            est_price = round(base * 2) if round_trip else round(base)
+        elif round_trip_prices:
+            base = statistics.median(round_trip_prices)
+            est_price = round(base / 2) if not round_trip else round(base)
+
+        result["price"] = float(est_price) if est_price and est_price > 0 else None
+        if best_url:
+            result["url"] = best_url
+        print(f"[Debug] Extra leg '{label}': estimated={result['price']} {currency}")
+    except Exception as e:
+        print(f"[Warn] Extra leg '{label}' estimation failed: {type(e).__name__}: {e}")
+
+    cache[cache_key] = result
+    return result
+
+
+def resolve_extra_legs(route: dict, currency: str, cache: dict) -> list[dict]:
+    raw_extras = route.get("extra_legs")
+    if not isinstance(raw_extras, list) or not raw_extras:
+        return []
+    return [estimate_extra_leg(leg, currency, cache) for leg in raw_extras if isinstance(leg, dict)]
+
+
+def format_alert_footer(quote: FlightQuote, extra_estimates: Optional[list[dict]] = None, currency: str = "CAD") -> str:
     lines = []
     details = quote.details or {}
     best_dates = details.get("best_dates") or []
@@ -344,6 +492,19 @@ def format_alert_footer(quote: FlightQuote) -> str:
         stops = top.get("stops", 0)
         stops_str = "Nonstop" if stops == 0 else ("1 stop" if stops == 1 else f"{stops} stops")
         lines.append(f"Cheapest option: {airlines} ({stops_str})")
+
+    if extra_estimates:
+        extra_total = sum(e["price"] for e in extra_estimates if isinstance(e.get("price"), (int, float)) and e["price"] > 0)
+        if extra_total > 0:
+            total_trip = quote.lowest_price + extra_total
+            parts = ", ".join(
+                f"{e['label']} (~{e['price']:.0f})" if e.get("estimated") else f"{e['label']} ({e['price']:.0f})"
+                for e in extra_estimates
+                if isinstance(e.get("price"), (int, float)) and e["price"] > 0
+            )
+            lines.append(f"Extra transport: {parts}")
+            lines.append(f"Estimated total trip: {total_trip:.0f} {currency}")
+
     url = details.get("google_flights_url")
     if url:
         lines.append(f"Book on Google Flights: {url}")
@@ -357,11 +518,12 @@ def evaluate_alert(
     currency: str,
     min_points: int,
     fallback_discount_pct: float = 10.0,
+    extra_estimates: Optional[list[dict]] = None,
 ) -> Optional[str]:
     name = route["name"]
     price = quote.lowest_price
     route_currency = route.get("currency", currency)
-    footer = format_alert_footer(quote)
+    footer = format_alert_footer(quote, extra_estimates=extra_estimates, currency=route_currency)
 
     if route.get("legs"):
         dates = " -> ".join(leg["depart_date"] for leg in route["legs"])
@@ -533,6 +695,7 @@ def run_supabase_mode(supabase_url: str, service_role_key: str):
             continue
 
     quote_cache: dict[str, Optional[FlightQuote]] = {}
+    extra_cache: dict = {}
     alerts_by_email: dict[str, list[str]] = {}
 
     for configured_route in route_rows:
@@ -546,6 +709,7 @@ def run_supabase_mode(supabase_url: str, service_role_key: str):
         currency = user_settings.get("currency") or "CAD"
         min_points = max(2, int(user_settings.get("min_data_points_for_sd") or 14))
         fallback_discount_pct = float(user_settings.get("fallback_discount_pct") or 10)
+        extra_estimates = resolve_extra_legs(configured_route, currency, extra_cache)
 
         for route in expand_routes(configured_route):
             route_key = build_route_key(route, currency)
@@ -558,8 +722,11 @@ def run_supabase_mode(supabase_url: str, service_role_key: str):
                     record = {"route_key": route_key, "price": quote.lowest_price}
                     if quote.typical_low is not None:
                         record["typical_low"] = quote.typical_low
-                    if quote.details:
-                        record["details"] = quote.details
+                    details_payload = dict(quote.details or {})
+                    if extra_estimates:
+                        details_payload["extra_estimates"] = extra_estimates
+                    if details_payload:
+                        record["details"] = details_payload
                     client.insert("price_history", record)
 
             quote = quote_cache[route_key]
@@ -573,6 +740,7 @@ def run_supabase_mode(supabase_url: str, service_role_key: str):
                 currency=currency,
                 min_points=min_points,
                 fallback_discount_pct=fallback_discount_pct,
+                extra_estimates=extra_estimates,
             )
             if alert:
                 alerts_by_email.setdefault(alert_email, []).append(alert)

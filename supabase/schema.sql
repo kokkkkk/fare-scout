@@ -23,6 +23,7 @@ create table if not exists public.routes (
   trip_days integer check (trip_days is null or (trip_days >= 1 and trip_days <= 365)),
   return_date date,
   legs jsonb,
+  extra_legs jsonb,
   fallback_target_price numeric check (fallback_target_price is null or fallback_target_price > 0),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
