@@ -21,6 +21,7 @@ class FlightQuote:
     typical_low: Optional[float] = None
     typical_high: Optional[float] = None
     price_level: Optional[str] = None
+    details: Optional[dict] = None
 
 
 def fetch_lowest_price(route: dict, currency: str = "CAD") -> Optional[FlightQuote]:
@@ -90,6 +91,38 @@ def extract_price_insights(data: dict) -> tuple[Optional[float], Optional[float]
     return typical_low, typical_high, price_level
 
 
+def summarize_offer(item: dict, group_key: str) -> dict:
+    flights = item.get("flights") or []
+    layovers = item.get("layovers") or []
+    airlines = []
+    segments = []
+    for seg in flights:
+        airline = seg.get("airline")
+        if airline and airline not in airlines:
+            airlines.append(airline)
+        dep = seg.get("departure_airport") or {}
+        arr = seg.get("arrival_airport") or {}
+        segments.append({
+            "from": dep.get("id") or "",
+            "to": arr.get("id") or "",
+            "depart": dep.get("time") or "",
+            "arrive": arr.get("time") or "",
+            "airline": airline or "",
+            "flight_number": seg.get("flight_number") or "",
+            "duration": seg.get("duration"),
+        })
+
+    stops = len(layovers) if layovers else max(0, len(segments) - 1)
+    return {
+        "price": float(item["price"]),
+        "category": "best" if group_key == "best_flights" else "other",
+        "airlines": airlines,
+        "stops": stops,
+        "total_duration": item.get("total_duration"),
+        "segments": segments,
+    }
+
+
 def fetch_from_serpapi(route: dict, params: dict) -> Optional[FlightQuote]:
     try:
         resp = requests.get("https://serpapi.com/search", params=params, timeout=30)
@@ -100,33 +133,46 @@ def fetch_from_serpapi(route: dict, params: dict) -> Optional[FlightQuote]:
             print(f"[Error] {route['name']}: SerpApi error: {data['error']}")
             return None
 
-        candidates = []
+        offers = []
         for group_key in ("best_flights", "other_flights"):
             for item in data.get(group_key, []):
                 price = item.get("price")
                 if isinstance(price, (int, float)) and price > 0:
-                    candidates.append(float(price))
+                    offers.append(summarize_offer(item, group_key))
 
-        if not candidates:
+        if not offers:
             print(f"[Debug] {route['name']}: found 0 priced itineraries")
             return None
 
-        lowest_price = min(candidates)
+        offers.sort(key=lambda o: (o["price"], o.get("stops", 99), o.get("total_duration") or 999999))
+        lowest_price = offers[0]["price"]
         typical_low, typical_high, price_level = extract_price_insights(data)
+
+        google_flights_url = None
+        meta = data.get("search_metadata")
+        if isinstance(meta, dict) and isinstance(meta.get("google_flights_url"), str):
+            google_flights_url = meta["google_flights_url"]
+
+        details = {
+            "google_flights_url": google_flights_url,
+            "top_offers": offers[:3],
+        }
+
         if typical_low is not None:
             range_str = f"{typical_low:.0f}-{typical_high:.0f}" if typical_high is not None else f"{typical_low:.0f}"
             print(
-                f"[Debug] {route['name']}: found {len(candidates)} priced itineraries "
+                f"[Debug] {route['name']}: found {len(offers)} priced itineraries "
                 f"(lowest={lowest_price:.0f}, typical={range_str}, level={price_level or 'n/a'})"
             )
         else:
-            print(f"[Debug] {route['name']}: found {len(candidates)} priced itineraries (lowest={lowest_price:.0f})")
+            print(f"[Debug] {route['name']}: found {len(offers)} priced itineraries (lowest={lowest_price:.0f})")
 
         return FlightQuote(
             lowest_price=lowest_price,
             typical_low=typical_low,
             typical_high=typical_high,
             price_level=price_level,
+            details=details,
         )
     except Exception as e:
         print(f"[Error] {route['name']}: {type(e).__name__}: {e}")
@@ -389,6 +435,8 @@ def run_supabase_mode(supabase_url: str, service_role_key: str):
                     record = {"route_key": route_key, "price": quote.lowest_price}
                     if quote.typical_low is not None:
                         record["typical_low"] = quote.typical_low
+                    if quote.details:
+                        record["details"] = quote.details
                     client.insert("price_history", record)
 
             quote = quote_cache[route_key]

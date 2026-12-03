@@ -34,7 +34,8 @@ create table if not exists public.price_history (
   route_key text not null,
   checked_at timestamptz not null default now(),
   price numeric not null check (price > 0),
-  typical_low numeric check (typical_low is null or typical_low > 0)
+  typical_low numeric check (typical_low is null or typical_low > 0),
+  details jsonb
 );
 
 create index if not exists idx_price_history_route_key_checked_at

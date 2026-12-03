@@ -48,6 +48,33 @@
     .toast { position: fixed; right: 20px; bottom: 20px; z-index: 50; max-width: 360px; padding: 12px 16px; border-radius: 10px; background: #0f172a; border: 1px solid #22c55e; color: #86efac; font-size: 0.9rem; font-weight: 500; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); opacity: 0; transform: translateY(10px); pointer-events: none; transition: opacity 0.2s ease, transform 0.2s ease; }
     .toast.show { opacity: 1; transform: translateY(0); }
     .toast.error { border-color: var(--danger); color: #fca5a5; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 18px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    .tab-btn { background: transparent; color: var(--muted); border: 1px solid transparent; padding: 8px 14px; border-radius: 8px; }
+    .tab-btn:hover { color: var(--text); background: #1e293b; }
+    .tab-btn.active { background: var(--accent); color: #0f172a; }
+    .dash-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+    .dash-title { font-size: 1.08rem; font-weight: 700; }
+    .dash-sub { font-size: 0.82rem; color: var(--muted); margin-top: 2px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .kpi { background: #0f172a; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+    .kpi-label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+    .kpi-value { font-size: 1.15rem; font-weight: 700; margin-top: 4px; color: var(--text); }
+    .kpi-value.accent { color: var(--accent); }
+    .kpi-value.good { color: #4ade80; }
+    .kpi-meta { font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
+    .chart-wrap { position: relative; height: 220px; margin-bottom: 16px; background: #0f172a; border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+    .offers-title { font-size: 0.82rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 8px; }
+    .offers-list { display: grid; gap: 8px; }
+    .offer-card { background: #0f172a; border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+    .offer-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .offer-price { font-size: 1.05rem; font-weight: 700; color: #4ade80; }
+    .offer-meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 0.82rem; color: var(--muted); }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 600; background: #1e293b; border: 1px solid var(--border); color: var(--text); }
+    .badge.nonstop { border-color: #22c55e; color: #86efac; }
+    .segment-list { margin-top: 8px; padding-top: 8px; border-top: 1px solid #1e293b; display: grid; gap: 4px; font-size: 0.8rem; color: var(--muted); }
+    .segment-list strong { color: var(--text); font-weight: 600; }
+    .btn-link { display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; border-radius: 8px; background: #0f172a; border: 1px solid var(--border); color: var(--accent); text-decoration: none; font-size: 0.82rem; font-weight: 600; }
+    .btn-link:hover { border-color: var(--accent); }
   </style>
 </head>
 <body>
@@ -92,47 +119,61 @@
 
     <!-- Main App (visible when signed in) -->
     <div id="appSection" class="hidden">
-      <!-- Global Settings -->
-      <div class="card">
-        <div class="grid">
-          <div>
-            <label for="alertEmail">Alert Email</label>
-            <input id="alertEmail" type="email" placeholder="you@example.com" />
-          </div>
-          <div>
-            <label for="currency">Currency</label>
-            <select id="currency" onchange="onSettingsChanged()">
-              <option value="CAD">CAD</option>
-              <option value="USD">USD</option>
-              <option value="EUR">EUR</option>
-              <option value="HKD">HKD</option>
-              <option value="TWD">TWD</option>
-            </select>
-          </div>
-          <div>
-            <label for="alertSensitivity">Alert Sensitivity</label>
-            <select id="alertSensitivity" onchange="renderRoutes()">
-              <option value="5">More alerts (~5% below average)</option>
-              <option value="10" selected>Normal — Good deals (~10% below average)</option>
-              <option value="15">Big drops only (~15% below average)</option>
-            </select>
-          </div>
-        </div>
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab-btn active" id="tabDashboard" role="tab" onclick="switchTab('dashboard')">📊 Dashboard</button>
+        <button type="button" class="tab-btn" id="tabSettings" role="tab" onclick="switchTab('settings')">⚙️ Routes &amp; Settings</button>
       </div>
 
-      <!-- Routes List -->
-      <div id="routesContainer"></div>
+      <!-- Tab 1: Dashboard -->
+      <div id="dashboardSection">
+        <div id="dashboardContainer"></div>
+      </div>
 
-      <div class="actions">
-        <button class="btn-secondary" onclick="addRoute()">+ Add Route</button>
-        <button class="btn-primary" id="saveBtn" onclick="saveAll()">Save Changes</button>
-        <span class="status" id="saveStatus"></span>
+      <!-- Tab 2: Routes & Settings -->
+      <div id="settingsSection" class="hidden">
+        <!-- Global Settings -->
+        <div class="card">
+          <div class="grid">
+            <div>
+              <label for="alertEmail">Alert Email</label>
+              <input id="alertEmail" type="email" placeholder="you@example.com" />
+            </div>
+            <div>
+              <label for="currency">Currency</label>
+              <select id="currency" onchange="onSettingsChanged()">
+                <option value="CAD">CAD</option>
+                <option value="USD">USD</option>
+                <option value="EUR">EUR</option>
+                <option value="HKD">HKD</option>
+                <option value="TWD">TWD</option>
+              </select>
+            </div>
+            <div>
+              <label for="alertSensitivity">Alert Sensitivity</label>
+              <select id="alertSensitivity" onchange="onSensitivityChanged()">
+                <option value="5">More alerts (~5% below average)</option>
+                <option value="10" selected>Normal — Good deals (~10% below average)</option>
+                <option value="15">Big drops only (~15% below average)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Routes List -->
+        <div id="routesContainer"></div>
+
+        <div class="actions">
+          <button class="btn-secondary" onclick="addRoute()">+ Add Route</button>
+          <button class="btn-primary" id="saveBtn" onclick="saveAll()">Save Changes</button>
+          <span class="status" id="saveStatus"></span>
+        </div>
       </div>
     </div>
   </div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
   <script src="supabase-config.js"></script>
   <script src="airports.js"></script>
   <script>
@@ -144,6 +185,18 @@
     let priceHistory = {};
     let historyLoaded = false;
     let toastTimer = null;
+    let activeTab = "dashboard";
+    let dashboardCharts = [];
+
+    function switchTab(tab) {
+      activeTab = tab;
+      const isDash = tab === "dashboard";
+      document.getElementById("tabDashboard").classList.toggle("active", isDash);
+      document.getElementById("tabSettings").classList.toggle("active", !isDash);
+      document.getElementById("dashboardSection").classList.toggle("hidden", !isDash);
+      document.getElementById("settingsSection").classList.toggle("hidden", isDash);
+      if (isDash) renderDashboard();
+    }
 
     function showToast(msg, isError = false) {
       const el = document.getElementById("toast");
@@ -496,6 +549,227 @@
     async function onSettingsChanged() {
       await loadPriceHistoryForRoutes();
       renderRoutes();
+      if (activeTab === "dashboard") renderDashboard();
+    }
+
+    function onSensitivityChanged() {
+      renderRoutes();
+      if (activeTab === "dashboard") renderDashboard();
+    }
+
+    function formatDuration(mins) {
+      const n = Number(mins);
+      if (!Number.isFinite(n) || n <= 0) return "";
+      const h = Math.floor(n / 60);
+      const m = n % 60;
+      return h ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m`;
+    }
+
+    function formatShortDate(iso) {
+      if (!iso) return "";
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return String(iso);
+      return d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    }
+
+    function routeDatesLabel(route) {
+      if (Array.isArray(route.legs) && route.legs.length > 0) {
+        return route.legs.map(l => `${l.origin}→${l.destination} (${l.depart_date})`).join(" · ");
+      }
+      return `${route.origin || ""}→${route.destination || ""} · ${route.depart_date || ""}${route.return_date ? " → " + route.return_date : " (One-way)"}`;
+    }
+
+    function computeTargetInfo(entry, manualTarget, discountPct) {
+      const prices = entry.prices || [];
+      const n = prices.length;
+      const avg = n ? prices.reduce((s, p) => s + p, 0) / n : 0;
+      const minPoints = 14;
+
+      if (n >= minPoints) {
+        const variance = prices.reduce((s, p) => s + Math.pow(p - avg, 2), 0) / (n - 1);
+        const sd = Math.sqrt(variance);
+        return { value: Math.round(avg - 2 * sd), label: "Auto (2-SD)" };
+      }
+      if (manualTarget > 0) {
+        return { value: Math.round(manualTarget), label: "Your max price" };
+      }
+      if (entry.latestTypicalLow > 0) {
+        return { value: Math.round(entry.latestTypicalLow), label: "Google typical low" };
+      }
+      return { value: Math.round(avg * (1 - discountPct / 100)), label: `~${discountPct}% below avg` };
+    }
+
+    function renderOfferCard(offer, currency) {
+      const airlines = (offer.airlines && offer.airlines.length) ? offer.airlines.join(", ") : "Multiple airlines";
+      const stops = Number(offer.stops || 0);
+      const stopsLabel = stops === 0 ? "Nonstop" : (stops === 1 ? "1 stop" : `${stops} stops`);
+      const duration = formatDuration(offer.total_duration);
+      const segmentsHtml = (offer.segments || []).map(seg => {
+        const flight = [seg.airline, seg.flight_number].filter(Boolean).join(" ");
+        const times = [seg.depart, seg.arrive].filter(Boolean).join(" → ");
+        return `<div><strong>${escapeHtml(seg.from)} → ${escapeHtml(seg.to)}</strong>${flight ? ` · ${escapeHtml(flight)}` : ""}${times ? ` · ${escapeHtml(times)}` : ""}</div>`;
+      }).join("");
+
+      return `<div class="offer-card">
+        <div class="offer-top">
+          <div class="offer-price">${Math.round(offer.price)} ${escapeHtml(currency)}</div>
+          <div class="offer-meta">
+            <span>${escapeHtml(airlines)}</span>
+            <span class="badge ${stops === 0 ? "nonstop" : ""}">${escapeHtml(stopsLabel)}</span>
+            ${duration ? `<span>${escapeHtml(duration)}</span>` : ""}
+          </div>
+        </div>
+        ${segmentsHtml ? `<div class="segment-list">${segmentsHtml}</div>` : ""}
+      </div>`;
+    }
+
+    function renderDashboard() {
+      const container = document.getElementById("dashboardContainer");
+      if (!container) return;
+
+      dashboardCharts.forEach(chart => {
+        try { chart.destroy(); } catch (_) {}
+      });
+      dashboardCharts = [];
+      container.innerHTML = "";
+
+      if (!routes.length) {
+        container.innerHTML = `<div class="card"><div class="notice">No routes yet. Go to <strong>⚙️ Routes &amp; Settings</strong> to add your first flight!</div></div>`;
+        return;
+      }
+
+      const currency = document.getElementById("currency").value || "CAD";
+      const discountPct = Number(document.getElementById("alertSensitivity").value) || 10;
+      let chartCounter = 0;
+
+      routes.forEach(route => {
+        const seriesList = expandedSeriesKeys(route, currency);
+        const manualTarget = Number(route.fallback_target_price) > 0 ? Number(route.fallback_target_price) : 0;
+
+        seriesList.forEach(({ key, label }) => {
+          const entry = priceHistory[key];
+          const card = document.createElement("div");
+          card.className = "card";
+          const title = label ? `${route.name} (${label})` : route.name;
+          const details = entry && entry.latestDetails ? entry.latestDetails : null;
+          const gFlightsUrl = details && details.google_flights_url ? details.google_flights_url : null;
+
+          if (!entry || !entry.prices.length) {
+            card.innerHTML = `
+              <div class="dash-header">
+                <div>
+                  <div class="dash-title">${escapeHtml(title)}</div>
+                  <div class="dash-sub">${escapeHtml(routeDatesLabel(route))}</div>
+                </div>
+              </div>
+              <div class="notice">No price checks recorded yet for this itinerary. Price history and reference flights will appear after the next scheduled check (9 AM / 9 PM EST).</div>
+            `;
+            container.appendChild(card);
+            return;
+          }
+
+          const prices = entry.prices;
+          const points = entry.points || [];
+          const latest = prices[prices.length - 1];
+          const avg = prices.reduce((s, p) => s + p, 0) / prices.length;
+          const lowest = Math.min(...prices);
+          const targetInfo = computeTargetInfo(entry, manualTarget, discountPct);
+          const lastChecked = points.length ? formatShortDate(points[points.length - 1].checkedAt) : "";
+          const chartId = `price-chart-${chartCounter++}`;
+
+          const offers = (details && Array.isArray(details.top_offers)) ? details.top_offers : [];
+          const offersHtml = offers.length
+            ? `<div class="offers-title">Reference Flights (Cheapest from Latest Check)</div>
+               <div class="offers-list">${offers.map(o => renderOfferCard(o, currency)).join("")}</div>`
+            : `<div class="notice">Flight details (airlines, stops &amp; times) will appear here after the next price check.</div>`;
+
+          card.innerHTML = `
+            <div class="dash-header">
+              <div>
+                <div class="dash-title">${escapeHtml(title)}</div>
+                <div class="dash-sub">${escapeHtml(routeDatesLabel(route))}</div>
+              </div>
+              ${gFlightsUrl ? `<a class="btn-link" href="${escapeHtml(gFlightsUrl)}" target="_blank" rel="noopener noreferrer">View on Google Flights ↗</a>` : ""}
+            </div>
+            <div class="kpi-grid">
+              <div class="kpi">
+                <div class="kpi-label">Latest Price</div>
+                <div class="kpi-value ${latest <= targetInfo.value ? "good" : "accent"}">${Math.round(latest)} ${escapeHtml(currency)}</div>
+                <div class="kpi-meta">${escapeHtml(lastChecked || "Latest check")}</div>
+              </div>
+              <div class="kpi">
+                <div class="kpi-label">Average</div>
+                <div class="kpi-value">${Math.round(avg)} ${escapeHtml(currency)}</div>
+                <div class="kpi-meta">${prices.length} ${prices.length === 1 ? "check" : "checks"}</div>
+              </div>
+              <div class="kpi">
+                <div class="kpi-label">Lowest Seen</div>
+                <div class="kpi-value good">${Math.round(lowest)} ${escapeHtml(currency)}</div>
+                <div class="kpi-meta">All-time low</div>
+              </div>
+              <div class="kpi">
+                <div class="kpi-label">Alert Target</div>
+                <div class="kpi-value">&le; ${targetInfo.value} ${escapeHtml(currency)}</div>
+                <div class="kpi-meta">${escapeHtml(targetInfo.label)}</div>
+              </div>
+            </div>
+            <div class="chart-wrap">
+              <canvas id="${chartId}"></canvas>
+            </div>
+            ${offersHtml}
+          `;
+          container.appendChild(card);
+
+          if (window.Chart && points.length) {
+            const ctx = document.getElementById(chartId);
+            if (ctx) {
+              const labels = points.map(pt => formatShortDate(pt.checkedAt));
+              const seriesPrices = points.map(pt => pt.price);
+              const targetLine = points.map(() => targetInfo.value);
+
+              const chart = new window.Chart(ctx, {
+                type: "line",
+                data: {
+                  labels,
+                  datasets: [
+                    {
+                      label: `Lowest Fare (${currency})`,
+                      data: seriesPrices,
+                      borderColor: "#38bdf8",
+                      backgroundColor: "rgba(56, 189, 248, 0.14)",
+                      fill: true,
+                      tension: 0.25,
+                      pointRadius: points.length === 1 ? 5 : 3,
+                      pointBackgroundColor: "#38bdf8"
+                    },
+                    {
+                      label: `Alert Target (${targetInfo.value} ${currency})`,
+                      data: targetLine,
+                      borderColor: "#4ade80",
+                      borderDash: [6, 4],
+                      borderWidth: 1.5,
+                      pointRadius: 0,
+                      fill: false
+                    }
+                  ]
+                },
+                options: {
+                  responsive: true,
+                  maintainAspectRatio: false,
+                  plugins: {
+                    legend: { labels: { color: "#94a3b8", boxWidth: 14, font: { size: 11 } } }
+                  },
+                  scales: {
+                    x: { ticks: { color: "#94a3b8", maxTicksLimit: 6 }, grid: { color: "rgba(51, 65, 85, 0.4)" } },
+                    y: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(51, 65, 85, 0.4)" } }
+                  }
+                }
+              });
+              dashboardCharts.push(chart);
+            }
+          }
+        });
+      });
     }
 
     function renderRoutes() {
@@ -654,7 +928,7 @@
 
       const { data, error } = await supabaseClient
         .from("price_history")
-        .select("route_key, price, typical_low, checked_at")
+        .select("route_key, price, typical_low, checked_at, details")
         .in("route_key", keys)
         .order("checked_at", { ascending: true });
 
@@ -663,12 +937,20 @@
           const p = Number(row.price);
           if (!row.route_key || !Number.isFinite(p) || p <= 0) return;
           if (!priceHistory[row.route_key]) {
-            priceHistory[row.route_key] = { prices: [], latestTypicalLow: null };
+            priceHistory[row.route_key] = { prices: [], points: [], latestTypicalLow: null, latestDetails: null };
           }
           priceHistory[row.route_key].prices.push(p);
+          priceHistory[row.route_key].points.push({
+            checkedAt: row.checked_at,
+            price: p,
+            typicalLow: Number(row.typical_low) > 0 ? Number(row.typical_low) : null
+          });
           const tLow = Number(row.typical_low);
           if (Number.isFinite(tLow) && tLow > 0) {
             priceHistory[row.route_key].latestTypicalLow = tLow;
+          }
+          if (row.details && typeof row.details === "object") {
+            priceHistory[row.route_key].latestDetails = row.details;
           }
         });
       }
@@ -717,6 +999,7 @@
 
         await loadPriceHistoryForRoutes();
         renderRoutes();
+        switchTab(routes.length ? activeTab : "settings");
         setStatus("Loaded your settings and routes.");
       } catch (err) {
         setStatus("Load failed: " + err.message, true);
@@ -825,6 +1108,7 @@
 
         await loadPriceHistoryForRoutes();
         renderRoutes();
+        if (activeTab === "dashboard") renderDashboard();
         const countLabel = routes.length === 1 ? "1 route" : `${routes.length} routes`;
         const okMsg = `✓ Saved! ${countLabel} and alert preferences updated.`;
         setStatus(okMsg, false, true);
