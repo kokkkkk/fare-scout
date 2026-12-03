@@ -242,6 +242,22 @@ def append_history(route_name: str, price: float, typical_low: Optional[float] =
         ])
 
 
+def format_alert_footer(quote: FlightQuote) -> str:
+    lines = []
+    details = quote.details or {}
+    offers = details.get("top_offers") or []
+    if offers:
+        top = offers[0]
+        airlines = ", ".join(top.get("airlines") or []) or "Flight"
+        stops = top.get("stops", 0)
+        stops_str = "Nonstop" if stops == 0 else ("1 stop" if stops == 1 else f"{stops} stops")
+        lines.append(f"Cheapest option: {airlines} ({stops_str})")
+    url = details.get("google_flights_url")
+    if url:
+        lines.append(f"Book on Google Flights: {url}")
+    return ("\n".join(lines) + "\n") if lines else ""
+
+
 def evaluate_alert(
     route: dict,
     quote: FlightQuote,
@@ -253,6 +269,7 @@ def evaluate_alert(
     name = route["name"]
     price = quote.lowest_price
     route_currency = route.get("currency", currency)
+    footer = format_alert_footer(quote)
 
     if route.get("legs"):
         dates = " -> ".join(leg["depart_date"] for leg in route["legs"])
@@ -272,6 +289,7 @@ def evaluate_alert(
                 f"🔥 {name}\n"
                 f"Current price: {price:.0f} {route_currency} (below Mean {mean:.0f} - 2 SD = {threshold:.0f})\n"
                 f"Dates: {dates}\n"
+                f"{footer}"
             )
         return None
 
@@ -285,6 +303,7 @@ def evaluate_alert(
                 f"🎯 {name}\n"
                 f"Current price: {price:.0f} {route_currency} (at or below manual target {manual_target:.0f})\n"
                 f"Dates: {dates}\n"
+                f"{footer}"
             )
         return None
 
@@ -305,6 +324,7 @@ def evaluate_alert(
                 f"Current price: {price:.0f} {route_currency} "
                 f"(at or below Google Flights typical low {target:.0f}; typical range {range_label})\n"
                 f"Dates: {dates}\n"
+                f"{footer}"
             )
         return None
 
@@ -321,6 +341,7 @@ def evaluate_alert(
                 f"Current price: {price:.0f} {route_currency} "
                 f"(at or below auto target {target:.0f}, {fallback_discount_pct:g}% below avg {avg_price:.0f})\n"
                 f"Dates: {dates}\n"
+                f"{footer}"
             )
         return None
 

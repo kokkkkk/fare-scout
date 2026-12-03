@@ -599,7 +599,18 @@
       return { value: Math.round(avg * (1 - discountPct / 100)), label: `~${discountPct}% below avg` };
     }
 
-    function renderOfferCard(offer, currency) {
+    function buildGoogleFlightsFallbackUrl(route, currency) {
+      let q = "";
+      if (Array.isArray(route.legs) && route.legs.length > 0) {
+        q = "Flights " + route.legs.map(l => `${l.origin} to ${l.destination} on ${l.depart_date}`).join(" and ");
+      } else {
+        q = `Flights from ${route.origin || ""} to ${route.destination || ""} on ${route.depart_date || ""}`;
+        if (route.return_date) q += ` returning ${route.return_date}`;
+      }
+      return `https://www.google.com/travel/flights?hl=en&curr=${encodeURIComponent(currency || "CAD")}&q=${encodeURIComponent(q)}`;
+    }
+
+    function renderOfferCard(offer, currency, bookUrl) {
       const airlines = (offer.airlines && offer.airlines.length) ? offer.airlines.join(", ") : "Multiple airlines";
       const stops = Number(offer.stops || 0);
       const stopsLabel = stops === 0 ? "Nonstop" : (stops === 1 ? "1 stop" : `${stops} stops`);
@@ -617,6 +628,7 @@
             <span>${escapeHtml(airlines)}</span>
             <span class="badge ${stops === 0 ? "nonstop" : ""}">${escapeHtml(stopsLabel)}</span>
             ${duration ? `<span>${escapeHtml(duration)}</span>` : ""}
+            ${bookUrl ? `<a class="btn-link" href="${escapeHtml(bookUrl)}" target="_blank" rel="noopener noreferrer">Book ↗</a>` : ""}
           </div>
         </div>
         ${segmentsHtml ? `<div class="segment-list">${segmentsHtml}</div>` : ""}
@@ -652,7 +664,7 @@
           card.className = "card";
           const title = label ? `${route.name} (${label})` : route.name;
           const details = entry && entry.latestDetails ? entry.latestDetails : null;
-          const gFlightsUrl = details && details.google_flights_url ? details.google_flights_url : null;
+          const gFlightsUrl = (details && details.google_flights_url) ? details.google_flights_url : buildGoogleFlightsFallbackUrl(route, currency);
 
           if (!entry || !entry.prices.length) {
             card.innerHTML = `
@@ -661,6 +673,7 @@
                   <div class="dash-title">${escapeHtml(title)}</div>
                   <div class="dash-sub">${escapeHtml(routeDatesLabel(route))}</div>
                 </div>
+                <a class="btn-link" href="${escapeHtml(gFlightsUrl)}" target="_blank" rel="noopener noreferrer">Search on Google Flights ↗</a>
               </div>
               <div class="notice">No price checks recorded yet for this itinerary. Price history and reference flights will appear after the next scheduled check (9 AM / 9 PM EST).</div>
             `;
@@ -680,7 +693,7 @@
           const offers = (details && Array.isArray(details.top_offers)) ? details.top_offers : [];
           const offersHtml = offers.length
             ? `<div class="offers-title">Reference Flights (Cheapest from Latest Check)</div>
-               <div class="offers-list">${offers.map(o => renderOfferCard(o, currency)).join("")}</div>`
+               <div class="offers-list">${offers.map(o => renderOfferCard(o, currency, gFlightsUrl)).join("")}</div>`
             : `<div class="notice">Flight details (airlines, stops &amp; times) will appear here after the next price check.</div>`;
 
           card.innerHTML = `
@@ -689,7 +702,7 @@
                 <div class="dash-title">${escapeHtml(title)}</div>
                 <div class="dash-sub">${escapeHtml(routeDatesLabel(route))}</div>
               </div>
-              ${gFlightsUrl ? `<a class="btn-link" href="${escapeHtml(gFlightsUrl)}" target="_blank" rel="noopener noreferrer">View on Google Flights ↗</a>` : ""}
+              <a class="btn-link" href="${escapeHtml(gFlightsUrl)}" target="_blank" rel="noopener noreferrer">Book on Google Flights ↗</a>
             </div>
             <div class="kpi-grid">
               <div class="kpi">
