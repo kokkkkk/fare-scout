@@ -107,12 +107,12 @@
             </select>
           </div>
           <div>
-            <label for="minPoints">Min Data Points for 2 SD</label>
-            <input id="minPoints" type="number" min="2" value="14" oninput="renderRoutes()" />
-          </div>
-          <div>
-            <label for="fallbackDiscount">Auto Fallback Discount Below Avg (%)</label>
-            <input id="fallbackDiscount" type="number" min="1" max="90" value="10" oninput="renderRoutes()" />
+            <label for="alertSensitivity">Alert Sensitivity</label>
+            <select id="alertSensitivity" onchange="renderRoutes()">
+              <option value="5">More alerts (~5% below average)</option>
+              <option value="10" selected>Normal — Good deals (~10% below average)</option>
+              <option value="15">Big drops only (~15% below average)</option>
+            </select>
           </div>
         </div>
       </div>
@@ -410,25 +410,25 @@
         const variance = prices.reduce((sum, p) => sum + Math.pow(p - avg, 2), 0) / (n - 1);
         const sd = Math.sqrt(variance);
         const threshold = avg - 2 * sd;
-        return `Avg <strong>${Math.round(avg)} ${escapeHtml(currency)}</strong> (${n} checks) · 2-SD alert: <strong>&lt; ${Math.round(threshold)} ${escapeHtml(currency)}</strong>`;
+        return `Avg <strong>${Math.round(avg)} ${escapeHtml(currency)}</strong> (${n} checks) · Deal alert: <strong>&lt; ${Math.round(threshold)} ${escapeHtml(currency)}</strong>`;
       }
 
       if (manualTarget > 0) {
-        return `Avg <strong>${Math.round(avg)} ${escapeHtml(currency)}</strong> (${n}/${minPoints} checks) · Manual target: <strong>&le; ${Math.round(manualTarget)} ${escapeHtml(currency)}</strong>`;
+        return `Avg <strong>${Math.round(avg)} ${escapeHtml(currency)}</strong> (${n} checks) · Your max price: <strong>&le; ${Math.round(manualTarget)} ${escapeHtml(currency)}</strong>`;
       }
 
       if (entry.latestTypicalLow > 0) {
-        return `Avg <strong>${Math.round(avg)} ${escapeHtml(currency)}</strong> (${n}/${minPoints} checks) · Auto target: <strong>&le; ${Math.round(entry.latestTypicalLow)} ${escapeHtml(currency)}</strong> (Google typical low)`;
+        return `Avg <strong>${Math.round(avg)} ${escapeHtml(currency)}</strong> (${n} checks) · Auto alert: <strong>&le; ${Math.round(entry.latestTypicalLow)} ${escapeHtml(currency)}</strong> (Google typical low)`;
       }
 
       const autoTarget = avg * (1 - discountPct / 100);
-      return `Avg <strong>${Math.round(avg)} ${escapeHtml(currency)}</strong> (${n}/${minPoints} checks) · Auto target: <strong>&le; ${Math.round(autoTarget)} ${escapeHtml(currency)}</strong> (-${escapeHtml(discountPct)}% avg)`;
+      return `Avg <strong>${Math.round(avg)} ${escapeHtml(currency)}</strong> (${n} checks) · Auto alert: <strong>&le; ${Math.round(autoTarget)} ${escapeHtml(currency)}</strong> (~${escapeHtml(discountPct)}% below avg)`;
     }
 
     function routeTargetSummary(route) {
       const currency = document.getElementById("currency").value || "CAD";
-      const minPoints = Math.max(2, Number(document.getElementById("minPoints").value) || 14);
-      const discountPct = Number(document.getElementById("fallbackDiscount").value) || 10;
+      const minPoints = 14;
+      const discountPct = Number(document.getElementById("alertSensitivity").value) || 10;
       const manualTarget = Number(route.fallback_target_price) > 0 ? Number(route.fallback_target_price) : 0;
 
       const seriesList = expandedSeriesKeys(route, currency);
@@ -444,13 +444,13 @@
       }
 
       if (manualTarget > 0) {
-        return `Manual fallback target: <strong>&le; ${Math.round(manualTarget)} ${escapeHtml(currency)}</strong> until ${minPoints} checks are collected`;
+        return `Alert when price is <strong>&le; ${Math.round(manualTarget)} ${escapeHtml(currency)}</strong>`;
       }
 
       if (!historyLoaded) {
-        return `Auto: uses Google Flights typical low, else -${escapeHtml(discountPct)}% below avg`;
+        return `Auto: alerts on Google Flights low deals or ~${escapeHtml(discountPct)}% below average`;
       }
-      return `No checks recorded yet · Auto target uses Google Flights typical low, else -${escapeHtml(discountPct)}% below avg`;
+      return `No price checks yet · Auto-alerts on Google Flights low deals or ~${escapeHtml(discountPct)}% below average`;
     }
 
     function refreshRouteHint(idx) {
@@ -540,7 +540,7 @@
               <input value="${escapeHtml(r.name)}" oninput="updateRouteName(${idx}, this.value)" placeholder="Toronto to Budapest" />
             </div>
             <div>
-              <label>Target Price Override (optional — blank = Auto)</label>
+              <label>Max Price Alert (optional — blank = Auto)</label>
               <input type="number" min="1" value="${manualValue}" oninput="updateManualTarget(${idx}, this.value)" placeholder="Auto" />
               <div class="price-hint" id="price-hint-${idx}">${routeTargetSummary(r)}</div>
             </div>
@@ -679,8 +679,9 @@
         const s = settingsRes.data || {};
         document.getElementById("alertEmail").value = s.alert_email || currentUser.email || "";
         document.getElementById("currency").value = s.currency || "CAD";
-        document.getElementById("minPoints").value = s.min_data_points_for_sd || 14;
-        document.getElementById("fallbackDiscount").value = s.fallback_discount_pct ?? 10;
+        const savedDiscount = Number(s.fallback_discount_pct ?? 10);
+        const preset = savedDiscount <= 7 ? "5" : savedDiscount >= 13 ? "15" : "10";
+        document.getElementById("alertSensitivity").value = preset;
 
         routes = (routesRes.data || []).map(row => ({
           id: row.id,
@@ -735,8 +736,8 @@
           user_id: currentUser.id,
           alert_email: alertEmail,
           currency: document.getElementById("currency").value,
-          min_data_points_for_sd: Math.max(2, Number(document.getElementById("minPoints").value) || 14),
-          fallback_discount_pct: Number(document.getElementById("fallbackDiscount").value) || 10,
+          min_data_points_for_sd: 14,
+          fallback_discount_pct: Number(document.getElementById("alertSensitivity").value) || 10,
           updated_at: new Date().toISOString()
         };
 

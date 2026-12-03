@@ -106,3 +106,14 @@ create policy "Authenticated users can read price history"
   on public.price_history for select
   to authenticated
   using (true);
+
+-- =====================================================================
+-- Table Privileges (required alongside RLS in Postgres)
+-- =====================================================================
+
+grant usage on schema public to authenticated, service_role;
+grant select, insert, update, delete on public.user_settings to authenticated, service_role;
+grant select, insert, update, delete on public.routes to authenticated, service_role;
+grant select on public.price_history to authenticated;
+grant all on public.price_history to service_role;
+grant usage, select on all sequences in schema public to authenticated, service_role;
