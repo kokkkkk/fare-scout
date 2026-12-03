@@ -164,39 +164,40 @@
           <div class="price-hint" style="margin-top: 8px;">
             Optional Telegram alerts: get your Chat ID from <strong>@userinfobot</strong> on Telegram and tap <strong>Start</strong> on your Fare Scout bot.
           </div>
-        </div>
-
-        <!-- AI Agent / Muse / Gemini MCP Connector -->
-        <div class="card">
-          <div class="route-header" style="margin-bottom: 8px;">
-            <strong>🤖 AI Agent / Gemini / Muse Connector (MCP + OAuth 2.1)</strong>
-            <button type="button" class="btn-secondary" onclick="generateConnectorKey()">Generate / Rotate Key</button>
+          <div class="mode-actions" style="margin-top: 12px;">
+            <button type="button" class="btn-secondary" id="toggleConnectorBtn" onclick="toggleConnectorPanel()">🤖 Connect AI Agent (Gemini / Muse)</button>
           </div>
-          <div class="grid">
-            <div>
-              <label for="connectorMcpUrl">MCP Server URL (for Gemini / Claude / Muse OAuth)</label>
-              <div class="actions" style="gap: 6px; flex-wrap: nowrap;">
-                <input id="connectorMcpUrl" readonly />
-                <button type="button" class="btn-secondary" onclick="copyField('connectorMcpUrl', 'MCP Server URL')">Copy</button>
+          <div id="connectorPanel" class="hidden" style="margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border);">
+            <div class="route-header" style="margin-bottom: 10px;">
+              <strong>AI Agent Connector (MCP + OAuth 2.1)</strong>
+              <button type="button" class="btn-secondary" onclick="generateConnectorKey()">Generate / Rotate Key</button>
+            </div>
+            <div class="grid">
+              <div>
+                <label for="connectorMcpUrl">MCP Server URL (Gemini / Claude / Muse OAuth)</label>
+                <div class="actions" style="gap: 6px; flex-wrap: nowrap;">
+                  <input id="connectorMcpUrl" readonly />
+                  <button type="button" class="btn-secondary" onclick="copyField('connectorMcpUrl', 'MCP Server URL')">Copy</button>
+                </div>
+              </div>
+              <div>
+                <label for="connectorSpecUrl">OpenAPI URL (Bearer-key clients)</label>
+                <div class="actions" style="gap: 6px; flex-wrap: nowrap;">
+                  <input id="connectorSpecUrl" readonly />
+                  <button type="button" class="btn-secondary" onclick="copyField('connectorSpecUrl', 'OpenAPI URL')">Copy</button>
+                </div>
+              </div>
+              <div>
+                <label for="connectorApiKey">Optional Bearer API Key</label>
+                <div class="actions" style="gap: 6px; flex-wrap: nowrap;">
+                  <input id="connectorApiKey" type="password" readonly placeholder="Click Generate / Rotate Key" />
+                  <button type="button" class="btn-secondary" onclick="copyField('connectorApiKey', 'Connector API Key')">Copy</button>
+                </div>
               </div>
             </div>
-            <div>
-              <label for="connectorSpecUrl">OpenAPI Schema URL (for Bearer-key connectors)</label>
-              <div class="actions" style="gap: 6px; flex-wrap: nowrap;">
-                <input id="connectorSpecUrl" readonly />
-                <button type="button" class="btn-secondary" onclick="copyField('connectorSpecUrl', 'OpenAPI URL')">Copy</button>
-              </div>
+            <div class="price-hint" style="margin-top: 8px;">
+              Paste the <strong>MCP Server URL</strong> into Gemini or any OAuth 2.1 MCP client to sign in with your Fare Scout account (no API key needed for OAuth).
             </div>
-            <div>
-              <label for="connectorApiKey">Optional Bearer API Key (for non-OAuth clients)</label>
-              <div class="actions" style="gap: 6px; flex-wrap: nowrap;">
-                <input id="connectorApiKey" type="password" readonly placeholder="Click Generate / Rotate Key" />
-                <button type="button" class="btn-secondary" onclick="copyField('connectorApiKey', 'Connector API Key')">Copy</button>
-              </div>
-            </div>
-          </div>
-          <div class="price-hint" style="margin-top: 8px;">
-            Paste the <strong>MCP Server URL</strong> into Gemini or any OAuth 2.1 MCP client to sign in with your Fare Scout account (no API key needed for OAuth!).
           </div>
         </div>
 
@@ -1565,6 +1566,14 @@
       } finally {
         saveBtn.disabled = false;
       }
+    }
+
+    function toggleConnectorPanel() {
+      const panel = document.getElementById("connectorPanel");
+      const btn = document.getElementById("toggleConnectorBtn");
+      if (!panel || !btn) return;
+      const isHidden = panel.classList.toggle("hidden");
+      btn.textContent = isHidden ? "🤖 Connect AI Agent (Gemini / Muse)" : "Hide AI Agent Connector";
     }
 
     async function generateConnectorKey() {
