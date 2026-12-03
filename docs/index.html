@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fare Scout — Route Config</title>
+  <style>
+    :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --danger: #f87171; --border: #334155; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; padding: 24px; background: var(--bg); color: var(--text); }
+    .container { max-width: 820px; margin: 0 auto; }
+    h1 { margin: 0 0 6px; font-size: 1.5rem; }
+    p.sub { margin: 0 0 20px; color: var(--muted); font-size: 0.92rem; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; margin-bottom: 18px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+    label { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; }
+    input, select { width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--border); background: #0f172a; color: var(--text); font-size: 0.92rem; }
+    button { padding: 10px 16px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.9rem; }
+    .btn-primary { background: var(--accent); color: #0f172a; }
+    .btn-secondary { background: #334155; color: var(--text); }
+    .btn-danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); padding: 6px 10px; }
+    .route-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .status { font-size: 0.88rem; color: var(--accent); margin-left: 6px; }
+    .preset-bar { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    .chip { background: #0f172a; border: 1px solid var(--border); color: var(--muted); border-radius: 999px; padding: 3px 10px; font-size: 0.78rem; cursor: pointer; }
+    .chip:hover { border-color: var(--accent); color: var(--text); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>✈️ Fare Scout Config Editor</h1>
+    <p class="sub">Edit single trips, multiple airport choices, or ordered multi-city itineraries, then commit directly to <code>config.json</code>.</p>
+
+    <!-- GitHub Connection -->
+    <div class="card">
+      <div class="grid">
+        <div>
+          <label>GitHub Username / Owner</label>
+          <input id="owner" placeholder="kokkkkk" />
+        </div>
+        <div>
+          <label>Repository Name</label>
+          <input id="repo" value="fare-scout" />
+        </div>
+        <div>
+          <label>Fine-Grained PAT (Contents: Read & Write)</label>
+          <input id="token" type="password" placeholder="github_pat_..." />
+        </div>
+      </div>
+      <div class="actions" style="margin-top: 12px;">
+        <button class="btn-secondary" onclick="loadConfig()">Load Current Config</button>
+        <span class="status" id="status"></span>
+      </div>
+    </div>
+
+    <!-- Global Settings -->
+    <div class="card">
+      <div class="grid">
+        <div>
+          <label>Currency</label>
+          <select id="currency">
+            <option value="CAD">CAD</option>
+            <option value="USD">USD</option>
+            <option value="EUR">EUR</option>
+            <option value="HKD">HKD</option>
+            <option value="TWD">TWD</option>
+          </select>
+        </div>
+        <div>
+          <label>Min Data Points for 2 SD</label>
+          <input id="minPoints" type="number" min="2" value="14" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Routes List -->
+    <div id="routesContainer"></div>
+
+    <div class="actions">
+      <button class="btn-secondary" onclick="addRoute()">+ Add Route</button>
+      <button class="btn-primary" onclick="saveConfig()">Save & Commit to GitHub</button>
+    </div>
+  </div>
+
+  <datalist id="airportList">
+    <option value="YYZ">Toronto Pearson (YYZ)</option>
+    <option value="YTZ">Toronto Billy Bishop (YTZ)</option>
+    <option value="YUL">Montreal (YUL)</option>
+    <option value="YVR">Vancouver (YVR)</option>
+    <option value="HND,NRT">Tokyo Haneda/Narita (HND,NRT)</option>
+    <option value="HKG">Hong Kong (HKG)</option>
+    <option value="TPE">Taipei Taoyuan (TPE)</option>
+    <option value="ICN">Seoul Incheon (ICN)</option>
+    <option value="BUD">Budapest (BUD)</option>
+    <option value="ZAG">Zagreb (ZAG)</option>
+    <option value="LHR,LGW">London (LHR,LGW)</option>
+    <option value="CDG">Paris (CDG)</option>
+  </datalist>
+
+  <script>
+    let currentSha = null;
+    let routes = [];
+
+    // Restore saved connection fields from browser localStorage
+    ["owner", "repo", "token"].forEach(id => {
+      const saved = localStorage.getItem("farescout_" + id);
+      if (saved) document.getElementById(id).value = saved;
+      document.getElementById(id).addEventListener("input", e => {
+        localStorage.setItem("farescout_" + id, e.target.value.trim());
+      });
+    });
+
+    function setStatus(msg, isError = false) {
+      const el = document.getElementById("status");
+      el.style.color = isError ? "#f87171" : "#38bdf8";
+      el.textContent = msg;
+    }
+
+    function renderRoutes() {
+      const container = document.getElementById("routesContainer");
+      container.innerHTML = "";
+      routes.forEach((r, idx) => {
+        const div = document.createElement("div");
+        div.className = "card";
+        div.innerHTML = `
+          <div class="route-header">
+            <strong>Route #${idx + 1}</strong>
+            <button class="btn-danger" onclick="removeRoute(${idx})">Remove</button>
+          </div>
+          <div class="grid">
+            <div>
+              <label>Route Label</label>
+              <input value="${r.name || ""}" oninput="routes[${idx}].name = this.value" placeholder="Toronto to Budapest" />
+            </div>
+            <div>
+              <label>Origin Airport(s) (comma-separated)</label>
+              <input list="airportList" value="${r.origin || (r.origins || []).join(",")}" oninput="routes[${idx}].origin = this.value.toUpperCase()" placeholder="YYZ,YUL" />
+            </div>
+            <div>
+              <label>Destination Airport(s) (comma-separated)</label>
+              <input list="airportList" value="${r.destination || (r.destinations || []).join(",")}" oninput="routes[${idx}].destination = this.value.toUpperCase()" placeholder="HND,NRT" />
+            </div>
+            <div>
+              <label>Depart Date</label>
+              <input type="date" value="${r.depart_date || ""}" oninput="routes[${idx}].depart_date = this.value" />
+            </div>
+            <div>
+              <label>Return Date (blank = one-way)</label>
+              <input type="date" value="${r.return_date || ""}" oninput="routes[${idx}].return_date = this.value" />
+            </div>
+            <div>
+              <label>Fallback Target Price</label>
+              <input type="number" value="${r.fallback_target_price || ""}" oninput="routes[${idx}].fallback_target_price = Number(this.value)" placeholder="1000" />
+            </div>
+            <div style="grid-column: 1 / -1;">
+              <label>Multi-City Legs (optional JSON, each leg has origin, destination, depart_date)</label>
+              <textarea style="width:100%;min-height:88px;padding:9px 10px;border-radius:8px;border:1px solid var(--border);background:#0f172a;color:var(--text);font-family:monospace" oninput="try { routes[${idx}].legs = JSON.parse(this.value); } catch (_) {}" placeholder='[{"origin":"YYZ","destination":"HND","depart_date":"2027-04-10"},{"origin":"HND","destination":"YYZ","depart_date":"2027-04-24"}]'>${r.legs ? JSON.stringify(r.legs, null, 2).replace(/<|>/g, "") : ""}</textarea>
+            </div>
+          </div>
+        `;
+        container.appendChild(div);
+      });
+    }
+
+    function addRoute() {
+      routes.push({
+        name: "New Route",
+        origin: "YYZ",
+        destination: "BUD",
+        depart_date: "2027-06-01",
+        return_date: "2027-06-21",
+        fallback_target_price: 1000
+      });
+      renderRoutes();
+    }
+
+    function removeRoute(idx) {
+      routes.splice(idx, 1);
+      renderRoutes();
+    }
+
+    async function loadConfig() {
+      const owner = document.getElementById("owner").value.trim();
+      const repo = document.getElementById("repo").value.trim();
+      const token = document.getElementById("token").value.trim();
+      if (!owner || !repo || !token) return setStatus("Enter owner, repo, and token first.", true);
+
+      setStatus("Loading config.json...");
+      try {
+        const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/config.json`, {
+          headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" }
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        currentSha = data.sha;
+        const decoded = JSON.parse(decodeURIComponent(escape(atob(data.content.replace(/\n/g, "")))));
+        document.getElementById("currency").value = decoded.currency || "CAD";
+        document.getElementById("minPoints").value = decoded.min_data_points_for_sd || 14;
+        routes = decoded.routes || [];
+        renderRoutes();
+        setStatus("Loaded config.json successfully.");
+      } catch (err) {
+        setStatus("Load failed: " + err.message, true);
+      }
+    }
+
+    async function saveConfig() {
+      const owner = document.getElementById("owner").value.trim();
+      const repo = document.getElementById("repo").value.trim();
+      const token = document.getElementById("token").value.trim();
+      if (!owner || !repo || !token) return setStatus("Enter owner, repo, and token first.", true);
+
+      const cleanRoutes = routes.map(r => {
+        const item = {
+          name: (r.name || "").trim(),
+          fallback_target_price: Number(r.fallback_target_price) || 0
+        };
+
+        if (r.legs && r.legs.length) {
+          item.legs = r.legs;
+        } else {
+          item.origin = (r.origin || (r.origins || []).join(",")).trim().toUpperCase();
+          item.destination = (r.destination || (r.destinations || []).join(",")).trim().toUpperCase();
+          item.depart_date = r.depart_date;
+          if (r.return_date) item.return_date = r.return_date;
+        }
+        return item;
+      });
+
+      const payload = {
+        currency: document.getElementById("currency").value,
+        min_data_points_for_sd: Number(document.getElementById("minPoints").value) || 14,
+        routes: cleanRoutes
+      };
+
+      const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(payload, null, 2) + "\n")));
+      setStatus("Committing to GitHub...");
+
+      try {
+        const body = { message: "Update config.json via Fare Scout UI", content: encoded };
+        if (currentSha) body.sha = currentSha;
+
+        const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/config.json`, {
+          method: "PUT",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/vnd.github+json",
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify(body)
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const result = await res.json();
+        currentSha = result.content.sha;
+        setStatus("Saved! config.json updated on main.");
+      } catch (err) {
+        setStatus("Save failed: " + err.message, true);
+      }
+    }
+  </script>
+</body>
+</html>
