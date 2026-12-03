@@ -45,6 +45,9 @@
     .airport-chip button { padding: 0 2px; background: transparent; color: var(--danger); }
     .price-hint { margin-top: 6px; font-size: 0.76rem; color: var(--muted); line-height: 1.4; }
     .price-hint strong { color: var(--accent); font-weight: 600; }
+    .toast { position: fixed; right: 20px; bottom: 20px; z-index: 50; max-width: 360px; padding: 12px 16px; border-radius: 10px; background: #0f172a; border: 1px solid #22c55e; color: #86efac; font-size: 0.9rem; font-weight: 500; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); opacity: 0; transform: translateY(10px); pointer-events: none; transition: opacity 0.2s ease, transform 0.2s ease; }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.error { border-color: var(--danger); color: #fca5a5; }
   </style>
 </head>
 <body>
@@ -123,9 +126,11 @@
       <div class="actions">
         <button class="btn-secondary" onclick="addRoute()">+ Add Route</button>
         <button class="btn-primary" id="saveBtn" onclick="saveAll()">Save Changes</button>
+        <span class="status" id="saveStatus"></span>
       </div>
     </div>
   </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
@@ -138,6 +143,17 @@
     let airportDirectoryPromise = null;
     let priceHistory = {};
     let historyLoaded = false;
+    let toastTimer = null;
+
+    function showToast(msg, isError = false) {
+      const el = document.getElementById("toast");
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.toggle("error", Boolean(isError));
+      el.classList.add("show");
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 4000);
+    }
 
     function setAuthStatus(msg, isError = false) {
       const el = document.getElementById("authStatus");
@@ -145,10 +161,15 @@
       el.textContent = msg;
     }
 
-    function setStatus(msg, isError = false) {
-      const el = document.getElementById("status");
-      el.style.color = isError ? "#f87171" : "#38bdf8";
-      el.textContent = msg;
+    function setStatus(msg, isError = false, isSuccess = false) {
+      const color = isError ? "#f87171" : isSuccess ? "#4ade80" : "#38bdf8";
+      ["status", "saveStatus"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.style.color = color;
+          el.textContent = msg;
+        }
+      });
     }
 
     function escapeHtml(value) {
@@ -707,7 +728,10 @@
 
       const alertEmail = document.getElementById("alertEmail").value.trim();
       if (!alertEmail) {
-        return setStatus("Enter an Alert Email before saving.", true);
+        const msg = "Enter an Alert Email before saving.";
+        setStatus(msg, true);
+        showToast(msg, true);
+        return;
       }
 
       const incompleteRoute = routes.findIndex(r => {
@@ -724,7 +748,10 @@
           !r.depart_date;
       });
       if (incompleteRoute !== -1) {
-        return setStatus(`Complete the route name, airports, and dates for Route #${incompleteRoute + 1}.`, true);
+        const msg = `Complete the route name, airports, and dates for Route #${incompleteRoute + 1}.`;
+        setStatus(msg, true);
+        showToast(msg, true);
+        return;
       }
 
       const saveBtn = document.getElementById("saveBtn");
@@ -798,9 +825,14 @@
 
         await loadPriceHistoryForRoutes();
         renderRoutes();
-        setStatus("Saved! Your routes and alert preferences are up to date.");
+        const countLabel = routes.length === 1 ? "1 route" : `${routes.length} routes`;
+        const okMsg = `✓ Saved! ${countLabel} and alert preferences updated.`;
+        setStatus(okMsg, false, true);
+        showToast(okMsg, false);
       } catch (err) {
-        setStatus("Save failed: " + err.message, true);
+        const errMsg = "Save failed: " + err.message;
+        setStatus(errMsg, true);
+        showToast(errMsg, true);
       } finally {
         saveBtn.disabled = false;
       }
