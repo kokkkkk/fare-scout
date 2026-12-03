@@ -693,23 +693,6 @@ def send_telegram(chat_id: str, text: str):
     resp.raise_for_status()
 
 
-def send_whatsapp(phone: str, apikey: str, text: str):
-    clean_phone = re.sub(r"[^\d+]", "", str(phone or ""))
-    clean_key = str(apikey or "").strip()
-    if not clean_phone or not clean_key:
-        return
-    resp = requests.get(
-        "https://api.callmebot.com/whatsapp.php",
-        params={
-            "phone": clean_phone,
-            "text": text[:1500],
-            "apikey": clean_key,
-        },
-        timeout=20,
-    )
-    resp.raise_for_status()
-
-
 def dispatch_user_alerts(user_settings: dict, user_alerts: list[str]):
     subject = f"✈️ Flight Price Alert ({len(user_alerts)} route(s) triggered)"
     body = "\n---\n".join(user_alerts)
@@ -730,15 +713,6 @@ def dispatch_user_alerts(user_settings: dict, user_alerts: list[str]):
             print(f"Telegram alert sent to chat {telegram_chat_id} ({len(user_alerts)} route(s))!")
         except Exception as e:
             print(f"[Error] Failed to send Telegram to {telegram_chat_id}: {type(e).__name__}: {e}")
-
-    whatsapp_phone = str(user_settings.get("whatsapp_phone") or "").strip()
-    whatsapp_apikey = str(user_settings.get("whatsapp_apikey") or "").strip()
-    if whatsapp_phone and whatsapp_apikey:
-        try:
-            send_whatsapp(whatsapp_phone, whatsapp_apikey, chat_message)
-            print(f"WhatsApp alert sent to {whatsapp_phone} ({len(user_alerts)} route(s))!")
-        except Exception as e:
-            print(f"[Error] Failed to send WhatsApp to {whatsapp_phone}: {type(e).__name__}: {e}")
 
 
 def run_supabase_mode(supabase_url: str, service_role_key: str):

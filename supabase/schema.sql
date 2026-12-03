@@ -6,8 +6,6 @@ create table if not exists public.user_settings (
   user_id uuid primary key references auth.users(id) on delete cascade,
   alert_email text not null,
   telegram_chat_id text,
-  whatsapp_phone text,
-  whatsapp_apikey text,
   currency text not null default 'CAD',
   min_data_points_for_sd integer not null default 14 check (min_data_points_for_sd >= 2),
   fallback_discount_pct numeric not null default 10 check (fallback_discount_pct > 0 and fallback_discount_pct < 100),
