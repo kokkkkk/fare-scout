@@ -6,8 +6,7 @@ import smtplib
 import statistics
 from datetime import datetime
 from email.mime.text import MIMEText
-from fast_flights import FlightData, Passengers, get_flights
-
+from fast_flights import FlightQuery, Passengers, create_query, get_flights
 CONFIG_FILE = "config.json"
 HISTORY_FILE = "history.csv"
 
@@ -21,8 +20,8 @@ def parse_price(price_str: str) -> float | None:
 
 def fetch_lowest_price(route: dict) -> float | None:
     try:
-        flight_data = [
-            FlightData(
+        flights = [
+            FlightQuery(
                 date=route["depart_date"],
                 from_airport=route["origin"],
                 to_airport=route["destination"],
@@ -30,8 +29,8 @@ def fetch_lowest_price(route: dict) -> float | None:
         ]
         trip_type = "one-way"
         if route.get("return_date"):
-            flight_data.append(
-                FlightData(
+            flights.append(
+                FlightQuery(
                     date=route["return_date"],
                     from_airport=route["destination"],
                     to_airport=route["origin"],
@@ -39,18 +38,18 @@ def fetch_lowest_price(route: dict) -> float | None:
             )
             trip_type = "round-trip"
 
-        result = get_flights(
-            flight_data=flight_data,
-            trip=trip_type,
+        query = create_query(
+            flights=flights,
             seat="economy",
+            trip=trip_type,
             passengers=Passengers(adults=1),
         )
+        result = get_flights(query)
         prices = [parse_price(f.price) for f in result.flights if parse_price(f.price)]
         return min(prices) if prices else None
     except Exception as e:
         print(f"[Error] {route['name']}: {e}")
         return None
-
 
 def load_history() -> dict[str, list[float]]:
     history = {}
