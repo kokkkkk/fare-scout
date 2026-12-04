@@ -252,7 +252,7 @@ export async function onRequestPost(context) {
   const editInstruction = existingRouteJson
     ? `\nEDITING AN EXISTING ROUTE:
 - An <existing_route> JSON is provided below.
-- Apply ONLY the changes requested in <trip_description> and keep all unchanged fields (airports, dates, mode, stops, bags, extra_legs, name) intact.
+- Apply ONLY the changes requested in <trip_description> (including luggage/packing questions like "how much luggage should I bring?" -> update carry_on_bags and checked_bags and explain in luggage_reason) while keeping all unchanged fields (airports, dates, mode, stops, extra_legs, name) intact.
 - Return the complete updated route JSON.`
     : "";
 
