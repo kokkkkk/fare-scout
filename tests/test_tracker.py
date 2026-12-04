@@ -1,0 +1,98 @@
+import os
+import tempfile
+import tracker
+
+
+def test_expand_routes():
+    simple = {"name": "Toronto to Tokyo", "origin": "YYZ", "destination": "HND,NRT", "depart_date": "2027-04-10"}
+    expanded = tracker.expand_routes(simple)
+    assert len(expanded) == 2
+    assert expanded[0]["name"] == "Toronto to Tokyo (YYZ-HND)"
+    assert expanded[1]["name"] == "Toronto to Tokyo (YYZ-NRT)"
+
+    multi = {"name": "Europe", "legs": [{"origin": "YYZ", "destination": "IST", "depart_date": "2027-08-29"}]}
+    assert len(tracker.expand_routes(multi)) == 1
+
+
+def test_build_route_key_variants():
+    simple = {"origin": "YYZ", "destination": "BUD", "depart_date": "2027-06-01", "return_date": "2027-06-21"}
+    assert tracker.build_route_key(simple, "CAD") == "SIMPLE|YYZ|BUD|2027-06-01|2027-06-21|CAD"
+
+    nonstop = dict(simple, max_stops=0)
+    assert tracker.build_route_key(nonstop, "CAD") == "SIMPLE|YYZ|BUD|2027-06-01|2027-06-21|CAD|S0"
+
+    flex = {"origin": "YYZ", "destination": "YWG", "depart_date": "2027-10-29", "depart_date_end": "2027-11-26", "trip_days": 5, "max_stops": 1}
+    assert tracker.build_route_key(flex, "CAD") == "RANGE|YYZ|YWG|2027-10-29..2027-11-26|5D|CAD|S1"
+
+    multi = {
+        "legs": [
+            {"origin": "YYZ", "destination": "IST", "depart_date": "2027-08-29"},
+            {"origin": "ATH", "destination": "YYZ", "depart_date": "2027-10-16"},
+        ]
+    }
+    assert tracker.build_route_key(multi, "CAD") == "MULTI|YYZ-IST@2027-08-29;ATH-YYZ@2027-10-16|CAD"
+
+
+def test_serpapi_stops_param():
+    assert tracker._serpapi_stops_param({}) is None
+    assert tracker._serpapi_stops_param({"max_stops": 0}) == "1"
+    assert tracker._serpapi_stops_param({"max_stops": 1}) == "2"
+    assert tracker._serpapi_stops_param({"max_stops": 2}) == "3"
+
+
+def test_extract_price_insights():
+    low, high, level = tracker.extract_price_insights({
+        "price_insights": {"typical_price_range": [820, 1150], "price_level": "low"}
+    })
+    assert (low, high, level) == (820.0, 1150.0, "low")
+    assert tracker.extract_price_insights({}) == (None, None, None)
+
+
+def test_evaluate_alert_modes():
+    route = {"name": "YYZ-BUD", "origin": "YYZ", "destination": "BUD", "depart_date": "2027-06-01", "return_date": "2027-06-21"}
+
+    # Baseline check without typical_low -> no alert
+    assert tracker.evaluate_alert(route, tracker.FlightQuote(1000.0), [], "CAD", 14, 10.0) is None
+
+    # Google Flights typical_low trigger
+    q_deal = tracker.FlightQuote(840.0, typical_low=850.0, typical_high=1100.0, price_level="low")
+    alert = tracker.evaluate_alert(route, q_deal, [], "CAD", 14, 10.0)
+    assert alert is not None and "Google Flights typical low 850" in alert
+
+    # Running average fallback (-10% of 1000 = 900)
+    assert tracker.evaluate_alert(route, tracker.FlightQuote(920.0), [1000.0, 1000.0], "CAD", 14, 10.0) is None
+    alert_avg = tracker.evaluate_alert(route, tracker.FlightQuote(895.0), [1000.0, 1000.0], "CAD", 14, 10.0)
+    assert alert_avg is not None and "10% below avg 1000" in alert_avg
+
+    # Manual override + extra transport total in footer
+    manual_route = dict(route, fallback_target_price=950)
+    extras = [{"label": "Train: Winnipeg -> Churchill", "price": 540.0, "estimated": True}]
+    alert_manual = tracker.evaluate_alert(
+        manual_route, tracker.FlightQuote(940.0), [1000.0], "CAD", 14, 10.0, extra_estimates=extras
+    )
+    assert alert_manual is not None and "manual target 950" in alert_manual and "1480 CAD" in alert_manual
+
+    # 2-SD mode once >= 14 points
+    past_14 = [1000.0, 1020.0] * 7
+    alert_sd = tracker.evaluate_alert(route, tracker.FlightQuote(950.0), past_14, "CAD", 14, 10.0)
+    assert alert_sd is not None and "Mean" in alert_sd
+
+
+def test_extract_prices_from_text():
+    prices = tracker._extract_prices_from_text("VIA Rail tickets from Winnipeg to Churchill cost CA$265 to $390 CAD in 2027.")
+    assert 265.0 in prices and 390.0 in prices and 2027.0 not in prices
+
+
+def test_legacy_history_upgrade():
+    with tempfile.TemporaryDirectory() as tmp:
+        hist_path = os.path.join(tmp, "history.csv")
+        with open(hist_path, "w", encoding="utf-8", newline="") as f:
+            f.write("timestamp,route,price\n2026-12-03T00:00:00+00:00,YYZ-BUD,979.0\n")
+        orig = tracker.HISTORY_FILE
+        try:
+            tracker.HISTORY_FILE = hist_path
+            tracker.append_history("YYZ-BUD", 910.0, 880.0)
+            loaded = tracker.load_history()
+            assert loaded["YYZ-BUD"] == [979.0, 910.0]
+        finally:
+            tracker.HISTORY_FILE = orig

@@ -1,0 +1,114 @@
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+import assert from "node:assert/strict";
+
+const root = process.cwd();
+
+// 1. Validate supabase-config.js and airports.js
+const supaCfg = fs.readFileSync(path.join(root, "docs/supabase-config.js"), "utf8");
+new vm.Script(supaCfg);
+
+const airportsCtx = vm.createContext({ window: {} });
+vm.runInContext(fs.readFileSync(path.join(root, "docs/airports.js"), "utf8"), airportsCtx);
+assert.ok(Array.isArray(airportsCtx.window.AIRPORT_DIRECTORY) && airportsCtx.window.AIRPORT_DIRECTORY.length > 1000);
+
+// 2. Validate docs/oauth/consent.html inline <script> syntax
+const consentHtml = fs.readFileSync(path.join(root, "docs/oauth/consent.html"), "utf8");
+const consentScripts = [...consentHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+assert.equal(consentScripts.length, 1, "Expected 1 inline <script> in docs/oauth/consent.html");
+new vm.Script(consentScripts[0][1]);
+
+// 3. Validate docs/index.html inline <script> syntax & core helpers
+const html = fs.readFileSync(path.join(root, "docs/index.html"), "utf8");
+const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+assert.equal(scripts.length, 1, "Expected 1 inline <script> in docs/index.html");
+const scriptCode = scripts[0][1];
+new vm.Script(scriptCode);
+
+const elements = {
+  setupNotice: { classList: { remove() {}, add() {} } },
+  authCard: { classList: { remove() {}, add() {} } },
+  signedOutView: { classList: { remove() {}, add() {} } },
+  signedInView: { classList: { remove() {}, add() {} } },
+  appSection: { classList: { remove() {}, add() {} } },
+  currency: { value: "CAD" },
+  alertSensitivity: { value: "10" },
+  status: { style: {}, textContent: "" },
+  authStatus: { style: {}, textContent: "" },
+  routesContainer: { innerHTML: "", appendChild() {} },
+};
+
+const ctx = vm.createContext({
+  window: {
+    FARESCOUT_SUPABASE: { url: "", anonKey: "" },
+    AIRPORT_DIRECTORY: airportsCtx.window.AIRPORT_DIRECTORY,
+    location: { origin: "https://kokkkkk.github.io", pathname: "/fare-scout/" },
+  },
+  document: {
+    getElementById: (id) => elements[id] || { value: "", innerHTML: "", style: {}, classList: { add() {}, remove() {}, toggle() {} } },
+    createElement: () => ({ className: "", innerHTML: "" }),
+  },
+  console,
+  Math,
+  Number,
+  String,
+  Array,
+  JSON,
+  Set,
+  Object,
+});
+
+vm.runInContext(
+  scriptCode +
+    `\n;globalThis._exports = { expandedSeriesKeys, routeTargetSummary, getSuggestedExtraLegs, corridorOfRouteKey, describeRouteKeySchedule, setHistory(h){ priceHistory = h; historyLoaded = true; } };`,
+  ctx
+);
+
+const {
+  expandedSeriesKeys,
+  routeTargetSummary,
+  getSuggestedExtraLegs,
+  corridorOfRouteKey,
+  describeRouteKeySchedule,
+  setHistory,
+} = ctx._exports;
+
+// Route key tests (must match tracker.py)
+const simple = { name: "Budapest", origin: "YYZ", destination: "BUD", depart_date: "2027-06-01", return_date: "2027-06-21" };
+assert.deepEqual(Array.from(expandedSeriesKeys(simple, "CAD")).map(x => x.key), ["SIMPLE|YYZ|BUD|2027-06-01|2027-06-21|CAD"]);
+
+const nonstop = { ...simple, max_stops: 0 };
+assert.deepEqual(Array.from(expandedSeriesKeys(nonstop, "CAD")).map(x => x.key), ["SIMPLE|YYZ|BUD|2027-06-01|2027-06-21|CAD|S0"]);
+
+const flexRt = { name: "Flex", origin: "YYZ", destination: "YWG", depart_date: "2027-10-29", depart_date_end: "2027-11-26", trip_days: 5, max_stops: 1 };
+assert.deepEqual(Array.from(expandedSeriesKeys(flexRt, "CAD")).map(x => x.key), ["RANGE|YYZ|YWG|2027-10-29..2027-11-26|5D|CAD|S1"]);
+
+const multiCity = {
+  name: "Europe",
+  legs: [
+    { origin: "YYZ", destination: "IST", depart_date: "2027-08-29" },
+    { origin: "ATH", destination: "YYZ", depart_date: "2027-10-16" },
+  ],
+};
+assert.deepEqual(Array.from(expandedSeriesKeys(multiCity, "CAD")).map(x => x.key), ["MULTI|YYZ-IST@2027-08-29;ATH-YYZ@2027-10-16|CAD"]);
+
+// Auto-suggested extra transport legs (open-jaw + YYQ Churchill)
+const openJawSugs = Array.from(getSuggestedExtraLegs(multiCity));
+assert.equal(openJawSugs.length, 1);
+assert.ok(openJawSugs[0].from && openJawSugs[0].to && openJawSugs[0].from !== openJawSugs[0].to);
+
+const churchillSugs = Array.from(getSuggestedExtraLegs({ origin: "YYZ", destination: "YYQ", depart_date: "2027-10-29" }));
+assert.equal(churchillSugs.length, 1);
+assert.equal(churchillSugs[0].switchDestTo, "YWG");
+
+// Corridor matching & schedule label
+assert.equal(corridorOfRouteKey("SIMPLE|YYZ|BUD|2027-06-01|2027-06-21|CAD"), "PAIR|YYZ|BUD|CAD");
+assert.ok(describeRouteKeySchedule("RANGE|YYZ|YWG|2027-10-29..2027-11-26|5D|CAD").includes("5-day"));
+
+// Live summary rendering
+setHistory({ "SIMPLE|YYZ|BUD|2027-06-01|2027-06-21|CAD": { prices: [1000, 960], latestTypicalLow: 850 } });
+const summary = routeTargetSummary(simple);
+assert.ok(summary.includes("980 CAD") && summary.includes("850 CAD"), summary);
+
+console.log("ALL FRONTEND TESTS PASSED!");
