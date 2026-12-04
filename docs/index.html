@@ -7,10 +7,17 @@
   <link rel="icon" type="image/png" href="icon-512.png" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="apple-touch-icon" href="icon-512.png" />
+  <link rel="canonical" href="https://flyfarescout.com/" />
+  <meta name="description" content="Free smart flight price tracker for exact dates, flexible date windows, multi-city open-jaw trips, real airline bag fees, and train/ferry costs. Works with Claude & Gemini MCP." />
   <meta property="og:title" content="Fare Scout — Smart Flight & Trip Price Tracker" />
-  <meta property="og:description" content="Track flight drops, flexible date windows, multi-city open-jaw itineraries, and door-to-door train/ferry costs." />
+  <meta property="og:description" content="Track flight drops, flexible date windows, multi-city open-jaw itineraries, real airline bag fees, and door-to-door train/ferry costs." />
   <meta property="og:image" content="https://flyfarescout.com/icon-512.png" />
   <meta property="og:url" content="https://flyfarescout.com/" />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="Fare Scout — Smart Flight & Trip Price Tracker" />
+  <meta name="twitter:description" content="Track flight drops, multi-city open-jaw trips, airline bag fees, and train/ferry add-ons." />
+  <meta name="twitter:image" content="https://flyfarescout.com/icon-512.png" />
   <meta name="theme-color" content="#0b1324" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -197,6 +204,20 @@
     .btn-google:hover { background: #f1f5f9; transform: translateY(-1px); }
     .auth-divider { display: flex; align-items: center; gap: 12px; margin: 14px 0; color: var(--muted); font-size: 0.78rem; }
     .auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+    .live-trends-section { margin-top: 28px; }
+    .live-trends-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .live-trends-head h2 { margin: 0; font-size: 1.02rem; letter-spacing: -0.01em; }
+    .live-trends-head span { font-size: 0.78rem; color: var(--muted); }
+    .trend-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .trend-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; cursor: pointer; transition: border-color 0.15s ease, transform 0.12s ease; }
+    .trend-card:hover { border-color: rgba(56, 189, 248, 0.45); transform: translateY(-2px); }
+    .trend-route { font-weight: 700; font-size: 0.92rem; margin-bottom: 2px; }
+    .trend-sched { font-size: 0.74rem; color: var(--muted); margin-bottom: 10px; }
+    .trend-price-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+    .trend-price { font-size: 1.15rem; font-weight: 700; color: var(--accent); }
+    .trend-price.good { color: var(--good); }
+    .trend-low { font-size: 0.73rem; color: var(--muted); }
+    .trend-spark { width: 100%; height: 34px; display: block; }
     @media (max-width: 640px) { .ai-row { grid-template-columns: 1fr; } }
     .footer { text-align: center; margin-top: 28px; font-size: 0.78rem; color: var(--muted); }
     @media (max-width: 640px) {
@@ -257,6 +278,14 @@
             <div class="feature-title">Works with Claude &amp; Gemini</div>
             <div class="feature-desc">Connect your Fare Scout account via OAuth 2.1 MCP to check deals and add routes right from chat.</div>
           </div>
+        </div>
+
+        <div id="publicTrendsSection" class="live-trends-section hidden">
+          <div class="live-trends-head">
+            <h2>📈 Live Tracked Fare Trends</h2>
+            <span>Anonymous recent price checks · Click any route to start tracking</span>
+          </div>
+          <div id="publicTrendsGrid" class="trend-grid"></div>
         </div>
       </div>
 
@@ -508,7 +537,94 @@
         priceHistory = {};
         historyLoaded = false;
         document.getElementById("routesContainer").innerHTML = "";
+        loadPublicLiveTrends();
       }
+    }
+
+    function parsePublicRouteKey(routeKey) {
+      const parts = String(routeKey || "").split("|");
+      if ((parts[0] === "SIMPLE" || parts[0] === "RANGE") && parts.length >= 6) {
+        return {
+          title: `${parts[1]} → ${parts[2]}`,
+          schedule: describeRouteKeySchedule(routeKey),
+          currency: parts[5] || "CAD"
+        };
+      }
+      if (parts[0] === "MULTI" && parts.length >= 3) {
+        const legs = parts[1].split(";").map(seg => seg.split("@")[0].replace("-", "→"));
+        return {
+          title: legs.join(" · "),
+          schedule: "Multi-city open-jaw",
+          currency: parts[2] || "CAD"
+        };
+      }
+      return null;
+    }
+
+    function buildSparklineSvg(prices) {
+      if (!prices.length) return "";
+      const pts = prices.length === 1 ? [prices[0], prices[0]] : prices;
+      const min = Math.min(...pts);
+      const max = Math.max(...pts);
+      const span = max - min || 1;
+      const w = 180, h = 30, pad = 3;
+      const coords = pts.map((p, i) => {
+        const x = pad + (i / (pts.length - 1)) * (w - pad * 2);
+        const y = h - pad - ((p - min) / span) * (h - pad * 2);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(" ");
+      return `<svg class="trend-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${coords}" /></svg>`;
+    }
+
+    async function loadPublicLiveTrends() {
+      const section = document.getElementById("publicTrendsSection");
+      const grid = document.getElementById("publicTrendsGrid");
+      if (!supabaseClient || !section || !grid) return;
+      try {
+        const { data, error } = await supabaseClient
+          .from("price_history")
+          .select("route_key, price, typical_low, checked_at")
+          .order("checked_at", { ascending: false })
+          .limit(120);
+        if (error || !Array.isArray(data) || !data.length) return;
+
+        const grouped = new Map();
+        data.forEach(row => {
+          const p = Number(row.price);
+          if (!row.route_key || !Number.isFinite(p) || p <= 0) return;
+          if (!grouped.has(row.route_key)) {
+            grouped.set(row.route_key, { prices: [], latestTypicalLow: null });
+          }
+          const g = grouped.get(row.route_key);
+          g.prices.unshift(p);
+          if (!g.latestTypicalLow && Number(row.typical_low) > 0) {
+            g.latestTypicalLow = Number(row.typical_low);
+          }
+        });
+
+        const cards = [];
+        for (const [key, info] of grouped.entries()) {
+          if (cards.length >= 4) break;
+          const meta = parsePublicRouteKey(key);
+          if (!meta) continue;
+          const latest = info.prices[info.prices.length - 1];
+          const lowest = Math.min(...info.prices);
+          const isDeal = info.latestTypicalLow && latest <= info.latestTypicalLow;
+          cards.push(`<div class="trend-card" onclick="document.getElementById('googleSignInBtn')?.scrollIntoView({behavior:'smooth',block:'center'})">
+            <div class="trend-route">${escapeHtml(meta.title)}</div>
+            <div class="trend-sched">${escapeHtml(meta.schedule)}</div>
+            <div class="trend-price-row">
+              <div class="trend-price ${isDeal ? "good" : ""}">${Math.round(latest)} ${escapeHtml(meta.currency)}</div>
+              <div class="trend-low">${isDeal ? "🔥 Below typical" : `Low: ${Math.round(lowest)} ${escapeHtml(meta.currency)}`}</div>
+            </div>
+            ${buildSparklineSvg(info.prices.slice(-14))}
+          </div>`);
+        }
+        if (cards.length) {
+          grid.innerHTML = cards.join("");
+          section.classList.remove("hidden");
+        }
+      } catch (_) {}
     }
 
     async function signInWithGoogle() {
@@ -973,15 +1089,36 @@
       return `https://tp.media/r?campaign_id=${KLOOK_AFFILIATE.campaignId}&marker=${KLOOK_AFFILIATE.marker}&p=${KLOOK_AFFILIATE.p}&trs=${KLOOK_AFFILIATE.trs}&u=${encodeURIComponent(targetUrl)}`;
     }
 
-    function renderTripActionBar(route, gFlightsUrl, aviasalesUrl) {
+    async function shareRouteDeal(encodedText) {
+      const text = decodeURIComponent(encodedText || "");
+      if (!text) return;
+      try {
+        if (navigator.share) {
+          await navigator.share({ title: "Fare Scout Flight Deal", text, url: "https://flyfarescout.com" });
+          return;
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+          showToast("✓ Deal summary copied! Paste it to share with friends.", false);
+          return;
+        }
+      } catch (_) {}
+      showToast("Share: " + text, false);
+    }
+
+    function renderTripActionBar(route, gFlightsUrl, aviasalesUrl, shareText = "") {
       const city = getDestinationCity(route);
       const klookUrl = buildKlookAffiliateUrl(route);
       const klookLabel = city ? `${city} Transfers, eSIM & Tours ↗` : "Transfers, eSIM & Tours ↗";
+      const shareBtn = shareText
+        ? `<button type="button" class="btn-secondary" style="padding:7px 12px;font-size:0.8rem;" onclick="shareRouteDeal('${encodeURIComponent(shareText)}')">🔗 Share Deal</button>`
+        : "";
       return `<div class="trip-actions">
         <span class="trip-actions-label">Book &amp; Plan</span>
         <a class="btn-cta" href="${escapeHtml(aviasalesUrl)}" target="_blank" rel="noopener noreferrer sponsored">✈️ Compare Flight Deals ↗</a>
         <a class="btn-link" href="${escapeHtml(gFlightsUrl)}" target="_blank" rel="noopener noreferrer">Google Flights ↗</a>
         <a class="btn-klook" href="${escapeHtml(klookUrl)}" target="_blank" rel="noopener noreferrer sponsored">🎟️ ${escapeHtml(klookLabel)}</a>
+        ${shareBtn}
       </div>`;
     }
 
@@ -1199,6 +1336,8 @@
           const breakdownParts = [`Flight ${Math.round(latest)}`];
           if (bagFee > 0) breakdownParts.push(`Bag ${Math.round(bagFee)}`);
           if (extraTotal > 0) breakdownParts.push(`Extra ${Math.round(extraTotal)}`);
+          const shareSummary = `✈️ ${title} is ${Math.round(latestDisplay)} ${currency} (lowest seen: ${Math.round(lowestDisplay)} ${currency}) — tracked on Fare Scout: https://flyfarescout.com`;
+          const dashActionBarHtml = renderTripActionBar(route, gFlightsUrl, aviasalesUrl, shareSummary);
 
           card.innerHTML = `
             <div class="dash-header">
@@ -1232,7 +1371,7 @@
             <div class="chart-wrap">
               <canvas id="${chartId}"></canvas>
             </div>
-            ${actionBarHtml}
+            ${dashActionBarHtml}
             ${offersHtml}
             ${bagHtml}
             ${extrasHtml}
