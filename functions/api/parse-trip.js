@@ -1,6 +1,6 @@
 const SUPABASE_URL = "https://vjennaakdmwsmlrucioj.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_56O88QGote3kxcViNCMMdg_AqZnxKmz";
-const MODEL = "@cf/meta/llama-3.1-8b-instruct";
+const MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 
 const MAX_PROMPT_LENGTH = 350;
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000; // 10 minutes
