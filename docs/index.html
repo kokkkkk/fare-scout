@@ -4,7 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Fare Scout — Smart Flight &amp; Trip Price Tracker</title>
+  <link rel="icon" type="image/png" href="icon-512.png" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="apple-touch-icon" href="icon-512.png" />
+  <meta property="og:title" content="Fare Scout — Smart Flight & Trip Price Tracker" />
+  <meta property="og:description" content="Track flight drops, flexible date windows, multi-city open-jaw itineraries, and door-to-door train/ferry costs." />
+  <meta property="og:image" content="https://flyfarescout.com/icon-512.png" />
+  <meta property="og:url" content="https://flyfarescout.com/" />
+  <meta name="theme-color" content="#0b1324" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -248,7 +255,7 @@
       <div id="signedInView" class="hidden">
         <div class="topbar">
           <div class="brand">
-            <img src="favicon.svg" alt="Fare Scout" />
+            <img src="icon-512.png" alt="Fare Scout" />
             <span>Fare Scout</span>
           </div>
           <div class="tabs" role="tablist">
@@ -352,10 +359,12 @@
         <div class="card ai-builder">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
             <strong style="font-size:0.95rem;">✨ Describe Your Trip (AI Auto-Fill)</strong>
-            <span class="badge" style="border-color:rgba(56,189,248,0.35);color:var(--accent);">Auto-sets airports, dates &amp; luggage</span>
+            <select id="aiTargetRoute" style="width:auto;min-width:200px;padding:6px 10px;font-size:0.8rem;" aria-label="Target route for AI Auto-Fill">
+              <option value="">➕ Create new route</option>
+            </select>
           </div>
           <div class="ai-row">
-            <input id="aiTripPrompt" maxlength="350" placeholder="e.g. Toronto to Churchill in early November for 5 days, nonstop if possible, winter gear" onkeydown="if(event.key==='Enter') parseTripWithAI()" />
+            <input id="aiTripPrompt" maxlength="350" placeholder="e.g. Toronto to Churchill in early Nov for 5 days, or select a route above to edit it" onkeydown="if(event.key==='Enter') parseTripWithAI()" />
             <button type="button" class="btn-primary" id="aiParseBtn" onclick="parseTripWithAI()">✨ Auto-Fill Route</button>
           </div>
           <div id="aiParseStatus" class="hidden"></div>
@@ -1568,6 +1577,22 @@
         `;
         container.appendChild(div);
       });
+      renderAiTargetSelector();
+    }
+
+    function renderAiTargetSelector() {
+      const sel = document.getElementById("aiTargetRoute");
+      if (!sel) return;
+      const prev = sel.value;
+      const opts = [`<option value="">➕ Create new route</option>`];
+      routes.forEach((r, idx) => {
+        const label = r.name && r.name.trim() ? r.name.trim() : `Route #${idx + 1}`;
+        opts.push(`<option value="${idx}">✏️ Update: ${escapeHtml(label)}</option>`);
+      });
+      sel.innerHTML = opts.join("");
+      if (prev !== "" && Number(prev) >= 0 && Number(prev) < routes.length) {
+        sel.value = prev;
+      }
     }
 
     function addExtraLeg(idx) {
@@ -1691,13 +1716,18 @@
       const input = document.getElementById("aiTripPrompt");
       const btn = document.getElementById("aiParseBtn");
       const statusBox = document.getElementById("aiParseStatus");
+      const targetSel = document.getElementById("aiTargetRoute");
+      const targetRaw = targetSel ? targetSel.value : "";
+      const targetIdx = targetRaw !== "" && Number.isInteger(Number(targetRaw)) && routes[Number(targetRaw)]
+        ? Number(targetRaw)
+        : null;
       const prompt = (input ? input.value : "").trim();
       if (!prompt || prompt.length < 4) {
-        showToast("Describe your trip first (e.g. 'Toronto to Tokyo in May for 10 days').", true);
+        showToast("Describe your trip or the change you want (e.g. 'make it nonstop and add 1 checked bag').", true);
         return;
       }
-      if (routes.length >= userMaxRoutes) {
-        const msg = `Route limit reached (${routes.length}/${userMaxRoutes} on ${userPlan === "pro" ? "Pro" : "Free"} plan). Remove a route to add another.`;
+      if (targetIdx === null && routes.length >= userMaxRoutes) {
+        const msg = `Route limit reached (${routes.length}/${userMaxRoutes} on ${userPlan === "pro" ? "Pro" : "Free"} plan). Select an existing route above to update it, or remove one first.`;
         showToast(msg, true);
         return;
       }
@@ -1710,7 +1740,10 @@
       btn.textContent = "Thinking...";
       if (statusBox) {
         statusBox.className = "ai-result-note";
-        statusBox.innerHTML = "Parsing your trip &amp; estimating luggage needs...";
+        statusBox.style.borderColor = "";
+        statusBox.innerHTML = targetIdx !== null
+          ? "Updating your route with AI..."
+          : "Parsing your trip &amp; estimating luggage needs...";
       }
 
       try {
@@ -1718,25 +1751,31 @@
         const token = sessionData && sessionData.session ? sessionData.session.access_token : "";
         if (!token) throw new Error("Session expired. Please sign in again.");
 
+        const reqPayload = {
+          prompt,
+          today: new Date().toISOString().slice(0, 10),
+          currency: (document.getElementById("currency") && document.getElementById("currency").value) || "CAD"
+        };
+        if (targetIdx !== null) {
+          reqPayload.existing_route = routes[targetIdx];
+        }
+
         const res = await fetch("/api/parse-trip", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
             "Authorization": `Bearer ${token}`
           },
-          body: JSON.stringify({
-            prompt,
-            today: new Date().toISOString().slice(0, 10),
-            currency: (document.getElementById("currency") && document.getElementById("currency").value) || "CAD"
-          })
+          body: JSON.stringify(reqPayload)
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
 
         const r = data.route || {};
         const isMulti = Array.isArray(r.legs) && r.legs.length >= 2;
-        const newRoute = {
-          name: r.name || "AI Route",
+        const updatedRoute = {
+          id: targetIdx !== null ? routes[targetIdx].id : undefined,
+          name: r.name || (targetIdx !== null ? routes[targetIdx].name : "AI Route"),
           origin: isMulti ? "" : (r.origin || ""),
           destination: isMulti ? "" : (r.destination || ""),
           depart_date: isMulti ? "" : (r.depart_date || ""),
@@ -1750,26 +1789,30 @@
           checked_bags: Number(r.checked_bags || 0),
           fallback_target_price: r.fallback_target_price || null
         };
-        if (newRoute.depart_date_end) newRoute._dateRangeMode = true;
+        if (updatedRoute.depart_date_end) updatedRoute._dateRangeMode = true;
 
-        routes.push(newRoute);
+        if (targetIdx !== null) {
+          routes[targetIdx] = updatedRoute;
+        } else {
+          routes.push(updatedRoute);
+        }
         renderRoutes();
         if (input) input.value = "";
 
         const bits = [];
-        bits.push(`<strong>✓ Route pre-filled:</strong> ${escapeHtml(newRoute.name)}`);
+        bits.push(`<strong>${targetIdx !== null ? "✓ Route updated:" : "✓ Route pre-filled:"}</strong> ${escapeHtml(updatedRoute.name)}`);
         if (data.luggage_reason) {
           bits.push(`<div>🧳 <strong>Luggage:</strong> ${escapeHtml(data.luggage_reason)}</div>`);
         }
         if (data.notes) {
           bits.push(`<div>💡 ${escapeHtml(data.notes)}</div>`);
         }
-        bits.push(`<div style="margin-top:4px;color:var(--muted);">Review the new route card below and click <strong>Save Changes</strong> to start tracking.</div>`);
+        bits.push(`<div style="margin-top:4px;color:var(--muted);">Review the route card below and click <strong>Save Changes</strong> to apply.</div>`);
         if (statusBox) {
           statusBox.className = "ai-result-note";
           statusBox.innerHTML = bits.join("");
         }
-        showToast("✓ Route auto-filled! Review below and click Save Changes.", false);
+        showToast(targetIdx !== null ? "✓ Route updated! Click Save Changes to apply." : "✓ Route auto-filled! Review below and click Save Changes.", false);
       } catch (err) {
         if (statusBox) {
           statusBox.className = "ai-result-note";
