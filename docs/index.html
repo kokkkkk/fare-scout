@@ -1772,8 +1772,11 @@
         let data = {};
         try { data = JSON.parse(rawText); } catch {}
         if (!res.ok) {
-          const snippet = rawText ? rawText.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 140) : "";
-          throw new Error(data.error || `Request failed (${res.status})${snippet ? ": " + snippet : ""}`);
+          if (res.status >= 500 || !data.error) {
+            console.error("[Fare Scout AI] Request failed:", res.status, rawText.slice(0, 300));
+            throw new Error("AI Auto-Fill is temporarily unavailable. Please try again in a moment.");
+          }
+          throw new Error(data.error);
         }
 
         const r = data.route || {};
