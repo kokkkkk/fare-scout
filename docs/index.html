@@ -2321,10 +2321,9 @@
         document.getElementById("alertEmail").value = s.alert_email || currentUser.email || "";
         document.getElementById("telegramChatId").value = s.telegram_chat_id || "";
         document.getElementById("currency").value = s.currency || "CAD";
-        const cfg = window.FARESCOUT_SUPABASE || {};
-        const mcpUrl = cfg.url ? `${cfg.url.replace(/\/$/, "")}/functions/v1/fare-scout-connector` : "";
+        const mcpUrl = "https://mcp.flyfarescout.com";
         document.getElementById("connectorMcpUrl").value = mcpUrl;
-        document.getElementById("connectorSpecUrl").value = mcpUrl ? `${mcpUrl}/openapi.json` : "";
+        document.getElementById("connectorSpecUrl").value = `${mcpUrl}/openapi.json`;
         document.getElementById("connectorApiKey").value = s.connector_api_key || "";
         const savedDiscount = Number(s.fallback_discount_pct ?? 10);
         const preset = savedDiscount <= 7 ? "5" : savedDiscount >= 13 ? "15" : "10";
