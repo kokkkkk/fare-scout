@@ -588,6 +588,10 @@
       if (el && routes[idx]) {
         el.innerHTML = routeTargetSummary(routes[idx]);
       }
+      const sugEl = document.getElementById(`extra-suggestions-${idx}`);
+      if (sugEl && routes[idx]) {
+        sugEl.innerHTML = renderSuggestedExtrasHtml(routes[idx], idx);
+      }
     }
 
     function updateRouteName(idx, value) {
@@ -1009,6 +1013,111 @@
       </div>`;
     }
 
+    const POPULAR_EXTRA_LEGS = {
+      YWG: [{ mode: "train", from: "Winnipeg", to: "Churchill", round_trip: true, url: "https://www.viarail.ca/en" }],
+      HND: [{ mode: "train", from: "Tokyo", to: "Kyoto", round_trip: true, url: "" }],
+      NRT: [{ mode: "train", from: "Tokyo", to: "Kyoto", round_trip: true, url: "" }],
+      KIX: [{ mode: "train", from: "Osaka", to: "Tokyo", round_trip: true, url: "" }],
+      LHR: [{ mode: "train", from: "London", to: "Paris", round_trip: true, url: "https://www.eurostar.com" }],
+      LGW: [{ mode: "train", from: "London", to: "Paris", round_trip: true, url: "https://www.eurostar.com" }],
+      CDG: [{ mode: "train", from: "Paris", to: "Amsterdam", round_trip: true, url: "https://www.eurostar.com" }],
+      ATH: [{ mode: "ferry", from: "Athens", to: "Santorini", round_trip: true, url: "" }],
+      FCO: [{ mode: "train", from: "Rome", to: "Florence", round_trip: true, url: "" }],
+      MXP: [{ mode: "train", from: "Milan", to: "Venice", round_trip: true, url: "" }],
+      BUD: [{ mode: "train", from: "Budapest", to: "Vienna", round_trip: true, url: "" }],
+      BCN: [{ mode: "train", from: "Barcelona", to: "Madrid", round_trip: true, url: "" }],
+      AMS: [{ mode: "train", from: "Amsterdam", to: "Brussels", round_trip: true, url: "" }],
+      ZRH: [{ mode: "train", from: "Zurich", to: "Interlaken", round_trip: true, url: "" }]
+    };
+
+    function airportCityName(code) {
+      const upper = String(code || "").trim().toUpperCase();
+      if (!upper) return "";
+      if (Array.isArray(window.AIRPORT_DIRECTORY)) {
+        const hit = window.AIRPORT_DIRECTORY.find(a => a.code === upper);
+        if (hit && hit.city) return hit.city;
+      }
+      return upper;
+    }
+
+    function getSuggestedExtraLegs(route) {
+      const existing = (Array.isArray(route.extra_legs) ? route.extra_legs : [])
+        .map(e => `${String(e.from || "").toLowerCase()}|${String(e.to || "").toLowerCase()}`);
+      const suggestions = [];
+      const seen = new Set(existing);
+
+      const pushUnique = (item) => {
+        const sig = `${item.from.toLowerCase()}|${item.to.toLowerCase()}`;
+        if (!item.from || !item.to || seen.has(sig)) return;
+        seen.add(sig);
+        suggestions.push(item);
+      };
+
+      // 1. Auto-detect open-jaw gaps in multi-city routes (e.g. YYZ->IST then ATH->YYZ => Istanbul -> Athens)
+      if (Array.isArray(route.legs) && route.legs.length > 1) {
+        for (let i = 0; i < route.legs.length - 1; i++) {
+          const prevDest = splitCodes(route.legs[i].destination)[0];
+          const nextOrig = splitCodes(route.legs[i + 1].origin)[0];
+          if (prevDest && nextOrig && prevDest !== nextOrig) {
+            const fromCity = airportCityName(prevDest);
+            const toCity = airportCityName(nextOrig);
+            if (fromCity.toLowerCase() !== toCity.toLowerCase()) {
+              pushUnique({
+                mode: "train",
+                from: fromCity,
+                to: toCity,
+                round_trip: false,
+                url: "",
+                reason: `Open-jaw gap (${prevDest} → ${nextOrig})`
+              });
+            }
+          }
+        }
+      } else {
+        // 2. Suggest popular rail/ferry connections for known gateway destinations
+        const destCodes = splitCodes(route.destination || route.destinations);
+        destCodes.forEach(code => {
+          (POPULAR_EXTRA_LEGS[code] || []).forEach(preset => {
+            pushUnique({ ...preset, reason: `Popular from ${code}` });
+          });
+        });
+      }
+
+      return suggestions.slice(0, 3);
+    }
+
+    function applySuggestedExtraLeg(routeIdx, sugIdx) {
+      const suggestions = getSuggestedExtraLegs(routes[routeIdx]);
+      const chosen = suggestions[sugIdx];
+      if (!chosen) return;
+      if (!Array.isArray(routes[routeIdx].extra_legs)) routes[routeIdx].extra_legs = [];
+      routes[routeIdx].extra_legs.push({
+        mode: chosen.mode,
+        round_trip: chosen.round_trip,
+        from: chosen.from,
+        to: chosen.to,
+        price: null,
+        url: chosen.url || ""
+      });
+      renderRoutes();
+      showToast(`Added ${chosen.from} → ${chosen.to} (${chosen.mode}, Auto-estimate). Click Save Changes!`, false);
+    }
+
+    function renderSuggestedExtrasHtml(route, idx) {
+      const suggestedExtras = getSuggestedExtraLegs(route);
+      if (!suggestedExtras.length) return "";
+      return `<div class="price-hint" style="margin-top: 8px;">
+        💡 Common connection detected — click to add (price auto-estimated from web):
+        <div class="mode-actions" style="margin-top: 6px;">
+          ${suggestedExtras.map((s, sIdx) => `
+            <button type="button" class="btn-secondary" style="padding: 6px 10px; font-size: 0.8rem;" onclick="applySuggestedExtraLeg(${idx}, ${sIdx})">
+              + ${escapeHtml(s.mode[0].toUpperCase() + s.mode.slice(1))}: ${escapeHtml(s.from)} → ${escapeHtml(s.to)} (${s.round_trip ? "RT" : "One-way"}, Auto)
+            </button>
+          `).join("")}
+        </div>
+      </div>`;
+    }
+
     function renderRoutes() {
       const container = document.getElementById("routesContainer");
       container.innerHTML = "";
@@ -1085,6 +1194,7 @@
               </div>`;
         const manualValue = Number(r.fallback_target_price) > 0 ? escapeHtml(r.fallback_target_price) : "";
         const extras = Array.isArray(r.extra_legs) ? r.extra_legs : [];
+        const suggestedHtml = `<div id="extra-suggestions-${idx}">${renderSuggestedExtrasHtml(r, idx)}</div>`;
         const extrasEditorHtml = `
           <div class="legs">
             ${extras.length ? `<strong>Extra transport (Train / Bus / Ferry)</strong>` : ""}
@@ -1130,6 +1240,7 @@
                 </div>
               </div>
             `).join("")}
+            ${suggestedHtml}
             <div class="mode-actions">
               <button type="button" class="btn-secondary" onclick="addExtraLeg(${idx})">🚆 + Add train / bus / ferry</button>
             </div>
