@@ -238,6 +238,10 @@ def summarize_offer(item: dict, group_key: str) -> dict:
         })
 
     stops = len(layovers) if layovers else max(0, len(segments) - 1)
+    extensions = []
+    for ext in (item.get("extensions") or []):
+        if isinstance(ext, str) and ext.strip():
+            extensions.append(ext.strip())
     return {
         "price": float(item["price"]),
         "category": "best" if group_key == "best_flights" else "other",
@@ -245,6 +249,7 @@ def summarize_offer(item: dict, group_key: str) -> dict:
         "stops": stops,
         "total_duration": item.get("total_duration"),
         "segments": segments,
+        "extensions": extensions,
     }
 
 
@@ -451,7 +456,13 @@ def estimate_extra_leg(leg: dict, currency: str, cache: dict) -> dict:
         return result
 
     try:
-        query = f"{origin} to {dest} {mode} ticket price {currency}"
+        if mode == "regional flight":
+            if "churchill" in origin.lower() or "churchill" in dest.lower():
+                query = f"Calm Air {origin} to {dest} flight price {currency}"
+            else:
+                query = f"{origin} to {dest} regional flight ticket price {currency}"
+        else:
+            query = f"{origin} to {dest} {mode} ticket price {currency}"
         resp = requests.get(
             "https://serpapi.com/search",
             params={"engine": "google", "q": query, "hl": "en", "num": 6, "api_key": api_key},
@@ -510,6 +521,173 @@ def estimate_extra_leg(leg: dict, currency: str, cache: dict) -> dict:
 
     cache[cache_key] = result
     return result
+
+
+# Published 1st / 2nd checked bag fees per direction in CAD + official policy URL
+# (Used after fetching the cheapest flight's actual airline; unknown airlines fall back to cached web lookup)
+AIRLINE_CHECKED_BAG_FEES: dict[str, tuple[float, float, str]] = {
+    "air canada": (35.0, 50.0, "https://www.aircanada.com/ca/en/aco/home/plan/baggage/checked.html"),
+    "westjet": (35.0, 50.0, "https://www.westjet.com/en-ca/baggage"),
+    "porter": (35.0, 50.0, "https://www.flyporter.com/en-ca/travel-information/baggage/checked-allowance"),
+    "flair": (59.0, 79.0, "https://flyflair.com/travel-info/baggage/allowance-and-fees"),
+    "air transat": (35.0, 50.0, "https://www.airtransat.com/en-CA/travel-information/baggage/weight-dimensions"),
+    "united": (50.0, 65.0, "https://www.united.com/en/us/checked-bag-fee-calculator/any-flights"),
+    "delta": (50.0, 65.0, "https://www.delta.com/us/en/baggage/overview"),
+    "american": (50.0, 65.0, "https://www.aa.com/i18n/travel-info/baggage/checked-baggage-policy.jsp"),
+    "lufthansa": (100.0, 130.0, "https://www.lufthansa.com/ca/en/baggage-overview"),
+    "klm": (95.0, 125.0, "https://www.klm.ca/information/baggage/checked-baggage-allowance"),
+    "air france": (95.0, 125.0, "https://www.airfrance.ca/en/information/bagages/bagage-soute"),
+    "british airways": (95.0, 125.0, "https://www.britishairways.com/content/information/baggage-essentials"),
+    "turkish airlines": (0.0, 100.0, "https://www.turkishairlines.com/en-int/any-questions/free-baggage/"),
+    "lot": (95.0, 125.0, "https://www.lot.com/ca/en/journey/baggage/checked-baggage"),
+    "tap air portugal": (95.0, 130.0, "https://www.flytap.com/en-ca/baggage/hold-baggage"),
+    "icelandair": (95.0, 135.0, "https://www.icelandair.com/support/baggage/"),
+    "swiss": (100.0, 130.0, "https://www.swiss.com/ca/en/prepare/baggage/checked-baggage"),
+    "ana": (0.0, 0.0, "https://www.ana.co.jp/en/ca/travel-information/baggage-information/checked-baggage/"),
+    "jal": (0.0, 0.0, "https://www.jal.co.jp/jp/en/inter/baggage/checked/"),
+    "cathay pacific": (0.0, 130.0, "https://www.cathaypacific.com/cx/en_CA/baggage/check-in-baggage.html"),
+    "eva air": (0.0, 0.0, "https://www.evaair.com/en-global/fly-prepare/baggage/free-baggage/checked-baggage/"),
+    "emirates": (0.0, 0.0, "https://www.emirates.com/ca/english/before-you-fly/baggage/checked-baggage/"),
+    "qatar airways": (0.0, 0.0, "https://www.qatarairways.com/en-ca/baggage/allowance.html"),
+    "ryanair": (55.0, 75.0, "https://www.ryanair.com/gb/en/useful-info/help-centre/fees"),
+    "easyjet": (55.0, 75.0, "https://www.easyjet.com/en/help/baggage/cabin-bags-and-hold-luggage"),
+    "calm air": (0.0, 50.0, "https://www.calmair.com/baggage"),
+}
+
+CURRENCY_FROM_CAD = {"CAD": 1.0, "USD": 0.72, "EUR": 0.67, "GBP": 0.57, "JPY": 110.0}
+
+
+def _convert_cad(amount_cad: float, currency: str) -> float:
+    rate = CURRENCY_FROM_CAD.get(str(currency or "CAD").upper(), 1.0)
+    return round(amount_cad * rate)
+
+
+def _lookup_airline_bag_fee(airline: str, currency: str, bag_cache: dict) -> tuple[float, float, str, str]:
+    """Return (first_bag_fee, second_bag_fee, policy_url, source) in target currency."""
+    clean_name = str(airline or "").strip()
+    lower = clean_name.lower()
+    for key, (first_cad, second_cad, url) in AIRLINE_CHECKED_BAG_FEES.items():
+        if key in lower:
+            return _convert_cad(first_cad, currency), _convert_cad(second_cad, currency), url, "airline_table"
+
+    cache_key = (lower, str(currency or "CAD").upper())
+    if cache_key in bag_cache:
+        return bag_cache[cache_key]
+
+    default_first = _convert_cad(50.0, currency)
+    default_second = _convert_cad(70.0, currency)
+    fallback_url = f"https://www.google.com/search?q={requests.utils.quote(clean_name + ' checked bag fee')}"
+    api_key = os.environ.get("SERPAPI_KEY")
+    if clean_name and api_key:
+        try:
+            resp = requests.get(
+                "https://serpapi.com/search",
+                params={"engine": "google", "q": f"{clean_name} first checked bag fee {currency}", "hl": "en", "num": 4, "api_key": api_key},
+                timeout=20,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            prices: list[float] = []
+            best_url = fallback_url
+            for item in data.get("organic_results") or []:
+                if not isinstance(item, dict):
+                    continue
+                text = " ".join(str(item.get(k) or "") for k in ("title", "snippet"))
+                found = [p for p in _extract_prices_from_text(text) if 15 <= p <= 200]
+                if found:
+                    prices.extend(found)
+                    if best_url == fallback_url and isinstance(item.get("link"), str):
+                        best_url = item["link"]
+            if prices:
+                first_est = round(statistics.median(prices))
+                second_est = round(first_est * 1.4)
+                res = (float(first_est), float(second_est), best_url, "web_search")
+                bag_cache[cache_key] = res
+                return res
+        except Exception as e:
+            print(f"[Warn] Bag fee lookup failed for '{clean_name}': {type(e).__name__}: {e}")
+
+    res = (float(default_first), float(default_second), fallback_url, "default_estimate")
+    bag_cache[cache_key] = res
+    return res
+
+
+def estimate_checked_bag_fees(
+    route: dict,
+    top_offers: Optional[list[dict]],
+    currency: str = "CAD",
+    bag_cache: Optional[dict] = None,
+) -> Optional[dict]:
+    """Compute per-direction or per-leg checked bag fee estimate from the fetched flight's airline."""
+    legs = route.get("legs")
+    is_multi = isinstance(legs, list) and len(legs) > 0
+    is_round_trip = (not is_multi) and bool(
+        route.get("return_date") or (route.get("depart_date_end") and (route.get("trip_days") or 0) > 0)
+    )
+
+    leg_bags: list[int] = []
+    if is_multi:
+        leg_bags = [max(0, min(2, int(l.get("checked_bags") or 0))) for l in legs]
+        if sum(leg_bags) == 0:
+            # Fallback to route-level outbound/return if per-leg counts are unset
+            ob = max(0, min(2, int(route.get("checked_bags_outbound") or route.get("checked_bags") or 0)))
+            rb = max(0, min(2, int(route.get("checked_bags_return") or route.get("checked_bags") or 0)))
+            if ob > 0 or rb > 0:
+                leg_bags[0] = ob
+                if len(leg_bags) > 1:
+                    leg_bags[-1] = rb
+        outbound_bags = leg_bags[0] if leg_bags else 0
+        return_bags = leg_bags[-1] if len(leg_bags) > 1 else 0
+        bag_counts = leg_bags
+    else:
+        fallback_all = int(route.get("checked_bags") or 0)
+        ob_raw = route.get("checked_bags_outbound")
+        rb_raw = route.get("checked_bags_return")
+        outbound_bags = max(0, min(2, int(ob_raw if ob_raw is not None else fallback_all)))
+        return_bags = max(0, min(2, int(rb_raw if rb_raw is not None else fallback_all))) if is_round_trip else 0
+        bag_counts = [outbound_bags] + ([return_bags] if is_round_trip else [])
+
+    if sum(bag_counts) == 0:
+        return None
+
+    primary_airline = ""
+    included_in_fare = False
+    if isinstance(top_offers, list) and top_offers:
+        first_offer = top_offers[0] or {}
+        airlines = first_offer.get("airlines") or []
+        if airlines:
+            primary_airline = str(airlines[0])
+        exts = " ".join(str(x).lower() for x in (first_offer.get("extensions") or []))
+        if "checked bag included" in exts or "1st checked bag free" in exts or "free checked bag" in exts:
+            included_in_fare = True
+
+    first_fee, second_fee, policy_url, source = _lookup_airline_bag_fee(
+        primary_airline, currency, bag_cache if bag_cache is not None else {}
+    )
+    if included_in_fare:
+        first_fee = 0.0
+        source = "google_flights_included"
+
+    total_fee = 0.0
+    for count in bag_counts:
+        if count == 1:
+            total_fee += first_fee
+        elif count >= 2:
+            total_fee += first_fee + second_fee
+
+    return {
+        "airline": primary_airline or "Airline",
+        "first_bag_fee": round(first_fee),
+        "second_bag_fee": round(second_fee),
+        "outbound_bags": outbound_bags,
+        "return_bags": return_bags,
+        "leg_bags": leg_bags if is_multi else None,
+        "total_fee": round(total_fee),
+        "included_in_fare": included_in_fare or (first_fee == 0.0 and all(c <= 1 for c in bag_counts)),
+        "currency": str(currency or "CAD").upper(),
+        "policy_url": policy_url,
+        "source": source,
+    }
 
 
 def resolve_extra_legs(route: dict, currency: str, cache: dict) -> list[dict]:
@@ -790,6 +968,7 @@ def run_supabase_mode(supabase_url: str, service_role_key: str):
 
     quote_cache: dict[str, Optional[FlightQuote]] = {}
     extra_cache: dict = {}
+    bag_cache: dict = {}
     alerts_by_user: dict[str, list[str]] = {}
 
     for configured_route in route_rows:
@@ -823,6 +1002,11 @@ def run_supabase_mode(supabase_url: str, service_role_key: str):
                     details_payload = dict(quote.details or {})
                     if extra_estimates:
                         details_payload["extra_estimates"] = extra_estimates
+                    bag_est = estimate_checked_bag_fees(
+                        route, details_payload.get("top_offers"), currency=currency, bag_cache=bag_cache
+                    )
+                    if bag_est:
+                        details_payload["baggage_estimate"] = bag_est
                     if details_payload:
                         record["details"] = details_payload
                     client.insert("price_history", record)

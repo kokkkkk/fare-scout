@@ -1,6 +1,6 @@
 const SUPABASE_URL = "https://vjennaakdmwsmlrucioj.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_56O88QGote3kxcViNCMMdg_AqZnxKmz";
-const MODEL = "@cf/meta/llama-3.1-8b-instruct";
+const MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 
 const MAX_PROMPT_LENGTH = 350;
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000; // 10 minutes
@@ -114,6 +114,7 @@ export function sanitizeParsedTrip(parsed) {
       origin: cleanIata(l && l.origin),
       destination: cleanIata(l && l.destination),
       depart_date: cleanDate(l && l.depart_date),
+      checked_bags: clampInt(l && l.checked_bags, 0, 2, 0),
     }))
     .filter((l) => l.origin && l.destination && l.depart_date);
 
@@ -129,7 +130,7 @@ export function sanitizeParsedTrip(parsed) {
   const extraLegs = rawExtras
     .map((ex) => {
       const m = String((ex && ex.mode) || "train").toLowerCase();
-      const mode = ["train", "bus", "ferry", "other"].includes(m) ? m : "train";
+      const mode = ["train", "bus", "ferry", "regional flight", "other"].includes(m) ? m : "train";
       const from = cleanShortText(ex && ex.from, 50);
       const to = cleanShortText(ex && ex.to, 50);
       if (!from || !to) return null;
@@ -152,6 +153,8 @@ export function sanitizeParsedTrip(parsed) {
 
   const carryOnBags = clampInt(parsed.carry_on_bags, 0, 2, 1);
   const checkedBags = clampInt(parsed.checked_bags, 0, 2, 0);
+  const checkedBagsOutbound = clampInt(parsed.checked_bags_outbound, 0, 2, checkedBags);
+  const checkedBagsReturn = clampInt(parsed.checked_bags_return, 0, 2, checkedBags);
 
   const fallbackName = isMulti
     ? validLegs.map((l) => l.origin).concat(validLegs[validLegs.length - 1].destination).join(" → ")
@@ -172,7 +175,9 @@ export function sanitizeParsedTrip(parsed) {
     extra_legs: extraLegs,
     max_stops: maxStops,
     carry_on_bags: carryOnBags,
-    checked_bags: checkedBags,
+    checked_bags: checkedBagsOutbound,
+    checked_bags_outbound: checkedBagsOutbound,
+    checked_bags_return: checkedBagsReturn,
     fallback_target_price: safeBudget,
   };
 
@@ -287,11 +292,12 @@ Output schema (JSON only, no markdown):
   "return_date": "YYYY-MM-DD or null (only for exact round-trip)",
   "depart_date_end": "YYYY-MM-DD or null (only for flexible date range)",
   "trip_days": integer or null (only for flexible round-trip),
-  "legs": [{"origin":"IATA","destination":"IATA","depart_date":"YYYY-MM-DD"}] (only for multi_city, else []),
-  "extra_legs": [{"mode":"train"|"bus"|"ferry","from":"City","to":"City","round_trip":true}],
+  "legs": [{"origin":"IATA","destination":"IATA","depart_date":"YYYY-MM-DD","checked_bags":0|1|2}] (only for multi_city, else []),
+  "extra_legs": [{"mode":"train"|"bus"|"ferry"|"regional flight","from":"City","to":"City","round_trip":true}],
   "max_stops": 0 | 1 | 2 | null,
   "carry_on_bags": 0 | 1 | 2,
-  "checked_bags": 0 | 1 | 2,
+  "checked_bags_outbound": 0 | 1 | 2,
+  "checked_bags_return": 0 | 1 | 2,
   "fallback_target_price": number or null,
   "luggage_reason": "1 concise sentence <= 140 chars explaining recommended carry-on and checked bags",
   "notes": "Optional short note <= 140 chars if a gateway airport or train/ferry was added, else empty string"

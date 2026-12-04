@@ -104,8 +104,10 @@ assert.equal(openJawSugs.length, 1);
 assert.ok(openJawSugs[0].from && openJawSugs[0].to && openJawSugs[0].from !== openJawSugs[0].to);
 
 const churchillSugs = Array.from(getSuggestedExtraLegs({ origin: "YYZ", destination: "YYQ", depart_date: "2027-10-29" }));
-assert.equal(churchillSugs.length, 1);
+assert.equal(churchillSugs.length, 2);
+assert.equal(churchillSugs[0].mode, "regional flight");
 assert.equal(churchillSugs[0].switchDestTo, "YWG");
+assert.equal(churchillSugs[1].mode, "train");
 
 // Corridor matching & schedule label
 assert.equal(corridorOfRouteKey("SIMPLE|YYZ|BUD|2027-06-01|2027-06-21|CAD"), "PAIR|YYZ|BUD|CAD");

@@ -96,6 +96,36 @@ def test_extract_prices_from_text():
     assert 265.0 in prices and 390.0 in prices and 2027.0 not in prices
 
 
+def test_estimate_checked_bag_fees():
+    # Round-trip with 0 outbound + 1 return on Air Canada -> only 1 one-way fee ($35 CAD)
+    rt = {
+        "origin": "YYZ", "destination": "YWG",
+        "depart_date": "2027-11-01", "return_date": "2027-11-06",
+        "checked_bags_outbound": 0, "checked_bags_return": 1,
+    }
+    offers_ac = [{"airlines": ["Air Canada"], "extensions": ["Checked bag for a fee"]}]
+    est_ac = tracker.estimate_checked_bag_fees(rt, offers_ac, currency="CAD")
+    assert est_ac is not None
+    assert est_ac["airline"] == "Air Canada"
+    assert est_ac["total_fee"] == 35
+    assert est_ac["outbound_bags"] == 0 and est_ac["return_bags"] == 1
+
+    # Turkish Airlines includes 1st checked bag -> $0
+    offers_tk = [{"airlines": ["Turkish Airlines"], "extensions": []}]
+    est_tk = tracker.estimate_checked_bag_fees(rt, offers_tk, currency="CAD")
+    assert est_tk is not None and est_tk["total_fee"] == 0 and est_tk["included_in_fare"] is True
+
+    # Multi-city with per-leg bags (0 on leg 1, 1 on leg 2)
+    mc = {
+        "legs": [
+            {"origin": "YYZ", "destination": "IST", "depart_date": "2027-08-29", "checked_bags": 0},
+            {"origin": "ATH", "destination": "YYZ", "depart_date": "2027-10-16", "checked_bags": 1},
+        ]
+    }
+    est_mc = tracker.estimate_checked_bag_fees(mc, [{"airlines": ["Lufthansa"], "extensions": []}], currency="CAD")
+    assert est_mc is not None and est_mc["total_fee"] == 100 and est_mc["leg_bags"] == [0, 1]
+
+
 def test_legacy_history_upgrade():
     with tempfile.TemporaryDirectory() as tmp:
         hist_path = os.path.join(tmp, "history.csv")
