@@ -43,7 +43,7 @@ const ctx = vm.createContext({
   window: {
     FARESCOUT_SUPABASE: { url: "", anonKey: "" },
     AIRPORT_DIRECTORY: airportsCtx.window.AIRPORT_DIRECTORY,
-    location: { origin: "https://kokkkkk.github.io", pathname: "/fare-scout/" },
+    location: { origin: "https://flyfarescout.com", pathname: "/" },
   },
   document: {
     getElementById: (id) => elements[id] || { value: "", innerHTML: "", style: {}, classList: { add() {}, remove() {}, toggle() {} } },
