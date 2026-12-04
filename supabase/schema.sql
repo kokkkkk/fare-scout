@@ -29,6 +29,8 @@ create table if not exists public.routes (
   legs jsonb,
   extra_legs jsonb,
   max_stops integer check (max_stops is null or max_stops in (0, 1, 2)),
+  carry_on_bags smallint not null default 0 check (carry_on_bags between 0 and 2),
+  checked_bags smallint not null default 0 check (checked_bags between 0 and 2),
   fallback_target_price numeric check (fallback_target_price is null or fallback_target_price > 0),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()

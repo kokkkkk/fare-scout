@@ -83,6 +83,9 @@ assert.deepEqual(Array.from(expandedSeriesKeys(simple, "CAD")).map(x => x.key), 
 const nonstop = { ...simple, max_stops: 0 };
 assert.deepEqual(Array.from(expandedSeriesKeys(nonstop, "CAD")).map(x => x.key), ["SIMPLE|YYZ|BUD|2027-06-01|2027-06-21|CAD|S0"]);
 
+const withBag = { ...nonstop, carry_on_bags: 1 };
+assert.deepEqual(Array.from(expandedSeriesKeys(withBag, "CAD")).map(x => x.key), ["SIMPLE|YYZ|BUD|2027-06-01|2027-06-21|CAD|S0|B1"]);
+
 const flexRt = { name: "Flex", origin: "YYZ", destination: "YWG", depart_date: "2027-10-29", depart_date_end: "2027-11-26", trip_days: 5, max_stops: 1 };
 assert.deepEqual(Array.from(expandedSeriesKeys(flexRt, "CAD")).map(x => x.key), ["RANGE|YYZ|YWG|2027-10-29..2027-11-26|5D|CAD|S1"]);
 
