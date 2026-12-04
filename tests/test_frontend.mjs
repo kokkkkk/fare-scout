@@ -61,7 +61,7 @@ const ctx = vm.createContext({
 
 vm.runInContext(
   scriptCode +
-    `\n;globalThis._exports = { expandedSeriesKeys, routeTargetSummary, getSuggestedExtraLegs, corridorOfRouteKey, describeRouteKeySchedule, setHistory(h){ priceHistory = h; historyLoaded = true; } };`,
+    `\n;globalThis._exports = { expandedSeriesKeys, routeTargetSummary, getSuggestedExtraLegs, corridorOfRouteKey, describeRouteKeySchedule, buildAviasalesAffiliateUrl, setHistory(h){ priceHistory = h; historyLoaded = true; } };`,
   ctx
 );
 
@@ -71,6 +71,7 @@ const {
   getSuggestedExtraLegs,
   corridorOfRouteKey,
   describeRouteKeySchedule,
+  buildAviasalesAffiliateUrl,
   setHistory,
 } = ctx._exports;
 
@@ -110,5 +111,19 @@ assert.ok(describeRouteKeySchedule("RANGE|YYZ|YWG|2027-10-29..2027-11-26|5D|CAD"
 setHistory({ "SIMPLE|YYZ|BUD|2027-06-01|2027-06-21|CAD": { prices: [1000, 960], latestTypicalLow: 850 } });
 const summary = routeTargetSummary(simple);
 assert.ok(summary.includes("980 CAD") && summary.includes("850 CAD"), summary);
+
+// Aviasales affiliate deep links
+const rtAff = buildAviasalesAffiliateUrl(simple, "CAD");
+assert.ok(rtAff.startsWith("https://tp.media/r?campaign_id=100&marker=816526&p=4114&trs=611221&u="), rtAff);
+assert.ok(decodeURIComponent(rtAff).includes("aviasales.com/search/YYZ0106BUD21061?currency=CAD"), rtAff);
+
+const owAff = buildAviasalesAffiliateUrl({ origin: "YYZ", destination: "YWG", depart_date: "2027-10-29" }, "CAD");
+assert.ok(decodeURIComponent(owAff).includes("aviasales.com/search/YYZ2910YWG1?currency=CAD"), owAff);
+
+const mcAff = buildAviasalesAffiliateUrl(multiCity, "USD");
+assert.ok(decodeURIComponent(mcAff).includes("aviasales.com/search/YYZ2908ISTATH1610YYZ1?currency=USD"), mcAff);
+
+const flexAff = buildAviasalesAffiliateUrl(flexRt, "CAD", "2027-11-02", "2027-11-07");
+assert.ok(decodeURIComponent(flexAff).includes("aviasales.com/search/YYZ0211YWG07111?currency=CAD"), flexAff);
 
 console.log("ALL FRONTEND TESTS PASSED!");
