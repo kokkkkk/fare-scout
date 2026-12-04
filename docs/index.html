@@ -349,6 +349,7 @@
     </div>
     <div class="footer">
       Airport data by <a href="https://ourairports.com/data/" target="_blank" rel="noopener noreferrer">OurAirports</a> · <a href="privacy.html">Privacy Policy</a> · <a href="https://github.com/kokkkkk/fare-scout" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <div style="margin-top:6px;font-size:0.74rem;opacity:0.8;">Some booking links are affiliate links that help keep Fare Scout free at no extra cost to you.</div>
     </div>
   </div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -820,16 +821,60 @@
       return `https://www.google.com/travel/flights?hl=en&curr=${encodeURIComponent(currency || "CAD")}&q=${encodeURIComponent(q)}`;
     }
 
+    const AVIASALES_AFFILIATE = {
+      marker: "816526",
+      trs: "611221",
+      p: "4114",
+      campaignId: "100"
+    };
+
+    function formatAviasalesDate(isoDate) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoDate || "").trim());
+      return m ? `${m[3]}${m[2]}` : "";
+    }
+
+    function buildAviasalesAffiliateUrl(route, currency, overrideDepart = null, overrideReturn = null) {
+      const curr = encodeURIComponent(currency || "CAD");
+      let searchPath = "";
+      if (Array.isArray(route.legs) && route.legs.length > 0) {
+        const parts = route.legs
+          .map(l => {
+            const orig = String(l.origin || "").trim().toUpperCase();
+            const dest = String(l.destination || "").trim().toUpperCase();
+            const ddmm = formatAviasalesDate(l.depart_date);
+            return (orig.length === 3 && dest.length === 3 && ddmm) ? `${orig}${ddmm}${dest}` : "";
+          })
+          .filter(Boolean);
+        if (parts.length === route.legs.length) {
+          searchPath = `${parts.join("")}1`;
+        }
+      } else {
+        const orig = String(route.origin || "").trim().toUpperCase();
+        const dest = String(route.destination || "").trim().toUpperCase();
+        const dep = formatAviasalesDate(overrideDepart || route.depart_date);
+        const ret = formatAviasalesDate(overrideDepart ? overrideReturn : route.return_date);
+        if (orig.length === 3 && dest.length === 3 && dep) {
+          searchPath = ret ? `${orig}${dep}${dest}${ret}1` : `${orig}${dep}${dest}1`;
+        }
+      }
+      const targetUrl = searchPath
+        ? `https://www.aviasales.com/search/${searchPath}?currency=${curr}`
+        : `https://www.aviasales.com/?currency=${curr}`;
+      return `https://tp.media/r?campaign_id=${AVIASALES_AFFILIATE.campaignId}&marker=${AVIASALES_AFFILIATE.marker}&p=${AVIASALES_AFFILIATE.p}&trs=${AVIASALES_AFFILIATE.trs}&u=${encodeURIComponent(targetUrl)}`;
+    }
+
     function renderBestDateCard(item, route, currency) {
       const dateLabel = item.return ? `${item.depart} → ${item.return}` : `${item.depart} (One-way)`;
       const bookUrl = buildGoogleFlightsFallbackUrl(route, currency, item.depart, item.return || null);
+      const aviasalesUrl = buildAviasalesAffiliateUrl(route, currency, item.depart, item.return || null);
       return `<div class="offer-card">
         <div class="offer-top">
           <div class="offer-price">${Math.round(item.price)} ${escapeHtml(currency)}</div>
           <div class="offer-meta">
             <strong>${escapeHtml(dateLabel)}</strong>
             ${item.low_price ? `<span class="badge nonstop">Best Deal</span>` : ""}
-            <a class="btn-link" href="${escapeHtml(bookUrl)}" target="_blank" rel="noopener noreferrer">Book ↗</a>
+            <a class="btn-link" href="${escapeHtml(aviasalesUrl)}" target="_blank" rel="noopener noreferrer sponsored">Aviasales ↗</a>
+            <a class="btn-link" href="${escapeHtml(bookUrl)}" target="_blank" rel="noopener noreferrer">Google Flights ↗</a>
           </div>
         </div>
       </div>`;
@@ -966,6 +1011,7 @@
           const title = label ? `${route.name} (${label})` : route.name;
           const details = entry && entry.latestDetails ? entry.latestDetails : null;
           const gFlightsUrl = (details && details.google_flights_url) ? details.google_flights_url : buildGoogleFlightsFallbackUrl(route, currency);
+          const aviasalesUrl = buildAviasalesAffiliateUrl(route, currency);
 
           const similarHtml = renderSimilarSection(key, currency);
 
@@ -976,7 +1022,10 @@
                   <div class="dash-title">${escapeHtml(title)}</div>
                   <div class="dash-sub">${escapeHtml(routeDatesLabel(route))}</div>
                 </div>
-                <a class="btn-link" href="${escapeHtml(gFlightsUrl)}" target="_blank" rel="noopener noreferrer">Search on Google Flights ↗</a>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                  <a class="btn-link" href="${escapeHtml(aviasalesUrl)}" target="_blank" rel="noopener noreferrer sponsored">Compare on Aviasales ↗</a>
+                  <a class="btn-link" href="${escapeHtml(gFlightsUrl)}" target="_blank" rel="noopener noreferrer">Google Flights ↗</a>
+                </div>
               </div>
               <div class="notice">No price checks recorded yet for your exact dates. Your chart will start on the next scheduled check (9 AM / 9 PM EST).</div>
               ${similarHtml}
@@ -1024,7 +1073,10 @@
                 <div class="dash-title">${escapeHtml(title)}</div>
                 <div class="dash-sub">${escapeHtml(routeDatesLabel(route))}</div>
               </div>
-              <a class="btn-link" href="${escapeHtml(gFlightsUrl)}" target="_blank" rel="noopener noreferrer">Book on Google Flights ↗</a>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <a class="btn-link" href="${escapeHtml(aviasalesUrl)}" target="_blank" rel="noopener noreferrer sponsored">Compare on Aviasales ↗</a>
+                <a class="btn-link" href="${escapeHtml(gFlightsUrl)}" target="_blank" rel="noopener noreferrer">Google Flights ↗</a>
+              </div>
             </div>
             <div class="kpi-grid">
               <div class="kpi">
