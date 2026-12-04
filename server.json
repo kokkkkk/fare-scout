@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.kokkkkk/fare-scout",
+  "title": "Fare Scout",
+  "description": "Track flight price drops, flexible date windows, multi-city open-jaw itineraries, real airline bag fees, and train/ferry add-ons.",
+  "version": "1.0.0",
+  "websiteUrl": "https://flyfarescout.com",
+  "repository": {
+    "url": "https://github.com/kokkkkk/fare-scout",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.flyfarescout.com"
+    }
+  ]
+}
