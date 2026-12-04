@@ -355,7 +355,7 @@
             <span class="badge" style="border-color:rgba(56,189,248,0.35);color:var(--accent);">Auto-sets airports, dates &amp; luggage</span>
           </div>
           <div class="ai-row">
-            <input id="aiTripPrompt" placeholder="e.g. Toronto to Churchill in early November for 5 days, nonstop if possible, winter gear" onkeydown="if(event.key==='Enter') parseTripWithAI()" />
+            <input id="aiTripPrompt" maxlength="350" placeholder="e.g. Toronto to Churchill in early November for 5 days, nonstop if possible, winter gear" onkeydown="if(event.key==='Enter') parseTripWithAI()" />
             <button type="button" class="btn-primary" id="aiParseBtn" onclick="parseTripWithAI()">✨ Auto-Fill Route</button>
           </div>
           <div id="aiParseStatus" class="hidden"></div>
