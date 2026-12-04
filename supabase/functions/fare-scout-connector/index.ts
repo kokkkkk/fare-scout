@@ -42,20 +42,44 @@ function unauthorizedResponse(baseServerUrl: string): Response {
 const MCP_TOOLS = [
   {
     name: "list_routes",
+    title: "List Tracked Flight Routes",
     description:
       "List all of the user's tracked flight routes with live latest prices, historical averages, auto-estimated train/bus/ferry add-ons, reference flights, cheapest flexible dates, and direct Google Flights booking URLs.",
+    annotations: {
+      title: "List Tracked Flight Routes",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
     name: "get_deals",
+    title: "Get Active Flight Deals",
     description:
       "Return routes currently at or below their alert target, ready for booking. Always show the exact flight details, total price, and Google Flights URL to the user and ask for explicit approval before purchasing.",
+    annotations: {
+      title: "Get Active Flight Deals",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
     name: "create_route",
+    title: "Add Tracked Flight Route",
     description:
       "Add a new flight route to Fare Scout (exact dates, flexible date range via depart_date_end + trip_days, or multi-city via legs, plus optional extra_legs for train/bus/ferry).",
+    annotations: {
+      title: "Add Tracked Flight Route",
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: "object",
       required: ["name"],
@@ -101,7 +125,15 @@ const MCP_TOOLS = [
   },
   {
     name: "delete_route",
+    title: "Delete Tracked Flight Route",
     description: "Remove a tracked route by its route ID.",
+    annotations: {
+      title: "Delete Tracked Flight Route",
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: "object",
       required: ["id"],
