@@ -61,7 +61,7 @@ const ctx = vm.createContext({
 
 vm.runInContext(
   scriptCode +
-    `\n;globalThis._exports = { expandedSeriesKeys, routeTargetSummary, getSuggestedExtraLegs, corridorOfRouteKey, describeRouteKeySchedule, buildAviasalesAffiliateUrl, setHistory(h){ priceHistory = h; historyLoaded = true; } };`,
+    `\n;globalThis._exports = { expandedSeriesKeys, routeTargetSummary, getSuggestedExtraLegs, corridorOfRouteKey, describeRouteKeySchedule, buildAviasalesAffiliateUrl, buildKlookAffiliateUrl, setHistory(h){ priceHistory = h; historyLoaded = true; } };`,
   ctx
 );
 
@@ -72,6 +72,7 @@ const {
   corridorOfRouteKey,
   describeRouteKeySchedule,
   buildAviasalesAffiliateUrl,
+  buildKlookAffiliateUrl,
   setHistory,
 } = ctx._exports;
 
@@ -125,5 +126,13 @@ assert.ok(decodeURIComponent(mcAff).includes("aviasales.com/search/YYZ2908ISTATH
 
 const flexAff = buildAviasalesAffiliateUrl(flexRt, "CAD", "2027-11-02", "2027-11-07");
 assert.ok(decodeURIComponent(flexAff).includes("aviasales.com/search/YYZ0211YWG07111?currency=CAD"), flexAff);
+
+// Klook affiliate destination search links
+const klookBud = buildKlookAffiliateUrl(simple);
+assert.ok(klookBud.startsWith("https://tp.media/r?campaign_id=137&marker=816526&p=4110&trs=611221&u="), klookBud);
+assert.ok(decodeURIComponent(klookBud).includes("klook.com/en-US/search/result/?query=Budapest"), klookBud);
+
+const klookMulti = buildKlookAffiliateUrl(multiCity);
+assert.ok(decodeURIComponent(klookMulti).includes("klook.com/en-US/search/result/?query=Istanbul"), klookMulti);
 
 console.log("ALL FRONTEND TESTS PASSED!");
