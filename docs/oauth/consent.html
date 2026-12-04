@@ -110,6 +110,11 @@
       try {
         const { data, error } = await sb.auth.oauth.getAuthorizationDetails(authorizationId);
         if (error) throw error;
+        if (data && data.redirect_url) {
+          setStatus("Already approved — redirecting back...");
+          window.location.href = data.redirect_url;
+          return;
+        }
         document.getElementById("clientName").textContent = (data && data.client && data.client.name) || "AI Assistant";
         document.getElementById("userEmail").textContent = session.user.email || "";
         showOnly("consentView");
