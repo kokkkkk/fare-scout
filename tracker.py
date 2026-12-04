@@ -5,6 +5,7 @@ import os
 import re
 import smtplib
 import statistics
+import sys
 from dataclasses import dataclass
 from itertools import product
 from datetime import datetime, timedelta, timezone
@@ -1275,7 +1276,24 @@ def run_local_mode():
         print("Checked all routes. No deals triggered.")
 
 
+def run_test_email(recipient: str):
+    sample_alert = (
+        "Route: Toronto to Tokyo (Sample Test)\n"
+        "Current fare: 920 CAD\n"
+        "Trigger: At or below Google Flights typical low 950 CAD (typical range 950-1280)\n"
+        "Travel dates: 2027-05-10 -> 2027-05-24\n"
+        "Top reference flight: Air Canada · Nonstop · 13h 15m\n"
+        "Book on Google Flights: https://www.google.com/travel/flights?hl=en&curr=CAD&q=Flights+from+YYZ+to+NRT+on+2027-05-10+returning+2027-05-24\n"
+    )
+    subject = "Fare Scout Price Drop Alert — 1 Route Below Target (Test)"
+    send_email(subject=subject, body=sample_alert, recipient=recipient)
+    print(f"[Info] Test alert email sent to {recipient}!")
+
+
 def main():
+    if len(sys.argv) >= 3 and sys.argv[1] == "--test-email":
+        run_test_email(sys.argv[2].strip())
+        return
     supabase_url = os.environ.get("SUPABASE_URL", "").strip()
     supabase_key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
     if supabase_url and supabase_key:
