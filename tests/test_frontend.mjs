@@ -45,10 +45,10 @@ const ctx = vm.createContext({
     AIRPORT_DIRECTORY: airportsCtx.window.AIRPORT_DIRECTORY,
     location: { origin: "https://flyfarescout.com", pathname: "/" },
   },
-  document: {
-    getElementById: (id) => elements[id] || { value: "", innerHTML: "", style: {}, classList: { add() {}, remove() {}, toggle() {} } },
-    createElement: () => ({ className: "", innerHTML: "" }),
-  },
+    document: {
+      getElementById: (id) => elements[id] || { value: "", innerHTML: "", style: {}, appendChild() {}, classList: { add() {}, remove() {}, toggle() {} } },
+      createElement: () => ({ className: "", innerHTML: "", appendChild() {} }),
+    },
   console,
   Math,
   Number,
@@ -61,7 +61,7 @@ const ctx = vm.createContext({
 
 vm.runInContext(
   scriptCode +
-    `\n;globalThis._exports = { expandedSeriesKeys, routeTargetSummary, getSuggestedExtraLegs, corridorOfRouteKey, describeRouteKeySchedule, buildAviasalesAffiliateUrl, buildKlookAffiliateUrl, setHistory(h){ priceHistory = h; historyLoaded = true; } };`,
+    `\n;globalThis._exports = { expandedSeriesKeys, routeTargetSummary, getSuggestedExtraLegs, corridorOfRouteKey, describeRouteKeySchedule, buildAviasalesAffiliateUrl, buildKlookAffiliateUrl, renderRoutes, setRoutes(r){ routes = r; }, setHistory(h){ priceHistory = h; historyLoaded = true; } };`,
   ctx
 );
 
@@ -73,6 +73,8 @@ const {
   describeRouteKeySchedule,
   buildAviasalesAffiliateUrl,
   buildKlookAffiliateUrl,
+  renderRoutes,
+  setRoutes,
   setHistory,
 } = ctx._exports;
 
@@ -174,5 +176,9 @@ assert.equal(sanitized.route.checked_bags, 0);
 assert.equal(sanitized.route.extra_legs[0].url, "");
 assert.equal(sanitized.luggage_reason.length, 160);
 assert.equal(normalizeUserPrompt("hello\u200B\n  world"), "hello world");
+
+// Smoke-test renderRoutes() on simple, flexible, and multi-city routes (catches template ReferenceErrors)
+setRoutes([simple, flexRt, multiCity]);
+renderRoutes();
 
 console.log("ALL FRONTEND TESTS PASSED!");
