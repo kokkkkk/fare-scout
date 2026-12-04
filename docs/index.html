@@ -1014,6 +1014,7 @@
     }
 
     const POPULAR_EXTRA_LEGS = {
+      YYQ: [{ mode: "train", from: "Winnipeg", to: "Churchill", round_trip: true, url: "https://www.viarail.ca/en", switchDestTo: "YWG" }],
       YWG: [{ mode: "train", from: "Winnipeg", to: "Churchill", round_trip: true, url: "https://www.viarail.ca/en" }],
       HND: [{ mode: "train", from: "Tokyo", to: "Kyoto", round_trip: true, url: "" }],
       NRT: [{ mode: "train", from: "Tokyo", to: "Kyoto", round_trip: true, url: "" }],
@@ -1090,6 +1091,9 @@
       const suggestions = getSuggestedExtraLegs(routes[routeIdx]);
       const chosen = suggestions[sugIdx];
       if (!chosen) return;
+      if (chosen.switchDestTo && !(Array.isArray(routes[routeIdx].legs) && routes[routeIdx].legs.length)) {
+        routes[routeIdx].destination = chosen.switchDestTo;
+      }
       if (!Array.isArray(routes[routeIdx].extra_legs)) routes[routeIdx].extra_legs = [];
       routes[routeIdx].extra_legs.push({
         mode: chosen.mode,
@@ -1100,7 +1104,8 @@
         url: chosen.url || ""
       });
       renderRoutes();
-      showToast(`Added ${chosen.from} → ${chosen.to} (${chosen.mode}, Auto-estimate). Click Save Changes!`, false);
+      const extraMsg = chosen.switchDestTo ? `Switched flight to ${chosen.switchDestTo} and added ` : "Added ";
+      showToast(`${extraMsg}${chosen.from} → ${chosen.to} (${chosen.mode}, Auto-estimate). Click Save Changes!`, false);
     }
 
     function renderSuggestedExtrasHtml(route, idx) {
@@ -1111,7 +1116,7 @@
         <div class="mode-actions" style="margin-top: 6px;">
           ${suggestedExtras.map((s, sIdx) => `
             <button type="button" class="btn-secondary" style="padding: 6px 10px; font-size: 0.8rem;" onclick="applySuggestedExtraLeg(${idx}, ${sIdx})">
-              + ${escapeHtml(s.mode[0].toUpperCase() + s.mode.slice(1))}: ${escapeHtml(s.from)} → ${escapeHtml(s.to)} (${s.round_trip ? "RT" : "One-way"}, Auto)
+              ${s.switchDestTo ? `Fly to ${escapeHtml(s.switchDestTo)} + ` : "+ "}${escapeHtml(s.mode[0].toUpperCase() + s.mode.slice(1))}: ${escapeHtml(s.from)} → ${escapeHtml(s.to)} (${s.round_trip ? "RT" : "One-way"}, Auto)
             </button>
           `).join("")}
         </div>
