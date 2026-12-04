@@ -817,11 +817,23 @@
 
     function routeLuggageLabel(route) {
       const carry = Number(route.carry_on_bags || 0);
-      const checked = Number(route.checked_bags || 0);
       const parts = [];
       if (carry > 0) parts.push(`${carry} carry-on`);
-      if (checked > 0) parts.push(`${checked} checked`);
-      return parts.length ? ` · 🧳 ${parts.join(" + ")}` : "";
+      if (Array.isArray(route.legs) && route.legs.length > 0) {
+        const legBags = route.legs.map(l => Number(l.checked_bags || 0));
+        const totalLegBags = legBags.reduce((s, n) => s + n, 0);
+        if (totalLegBags > 0) parts.push(`checked: ${legBags.join("/")}`);
+      } else {
+        const ob = Number(route.checked_bags_outbound ?? route.checked_bags ?? 0);
+        const rb = Number(route.checked_bags_return ?? route.checked_bags ?? 0);
+        const isRt = Boolean(route.return_date || (route.depart_date_end && Number(route.trip_days) > 0));
+        if (isRt && (ob > 0 || rb > 0)) {
+          parts.push(ob === rb ? `${ob} checked RT` : `checked: ${ob} out / ${rb} back`);
+        } else if (ob > 0) {
+          parts.push(`${ob} checked`);
+        }
+      }
+      return parts.length ? ` · 🧳 ${parts.join(" · ")}` : "";
     }
 
     function routeDatesLabel(route) {
@@ -1129,6 +1141,11 @@
           const resolvedExtras = mergeExtraLegs(route, details);
           const extraTotal = resolvedExtras.reduce((s, item) => s + (Number(item.price) > 0 ? Number(item.price) : 0), 0);
           const hasExtras = resolvedExtras.length > 0;
+          const bagEst = (details && details.baggage_estimate && typeof details.baggage_estimate === "object")
+            ? details.baggage_estimate
+            : null;
+          const bagFee = bagEst && Number(bagEst.total_fee) > 0 ? Number(bagEst.total_fee) : 0;
+          const addOnTotal = extraTotal + bagFee;
 
           const offersHtml = bestDates.length
             ? `<div class="offers-title">Cheapest Dates in Range (Top ${bestDates.length})</div>
@@ -1138,15 +1155,23 @@
                  <div class="offers-list">${offers.map(o => renderOfferCard(o, currency, gFlightsUrl)).join("")}</div>`
               : `<div class="notice">Flight details (airlines, stops &amp; cheapest dates) will appear here after the next price check.</div>`;
 
+          const bagHtml = bagEst
+            ? `<div class="offers-title" style="margin-top: 14px;">Checked Baggage (${escapeHtml(bagEst.airline || "Airline")})</div>
+               <div class="offers-list">${renderBaggageCard(bagEst, currency)}</div>`
+            : "";
+
           const extrasHtml = hasExtras
-            ? `<div class="offers-title" style="margin-top: 14px;">Extra Transport (Train / Bus / Ferry)</div>
+            ? `<div class="offers-title" style="margin-top: 14px;">Extra Transport (Train / Bus / Ferry / Regional Flight)</div>
                <div class="offers-list">${resolvedExtras.map(item => renderExtraLegCard(item, currency)).join("")}</div>`
             : "";
 
-          const latestDisplay = latest + extraTotal;
-          const avgDisplay = avg + extraTotal;
-          const lowestDisplay = lowest + extraTotal;
-          const targetDisplay = targetInfo.value + extraTotal;
+          const latestDisplay = latest + addOnTotal;
+          const avgDisplay = avg + addOnTotal;
+          const lowestDisplay = lowest + addOnTotal;
+          const targetDisplay = targetInfo.value + addOnTotal;
+          const breakdownParts = [`Flight ${Math.round(latest)}`];
+          if (bagFee > 0) breakdownParts.push(`Bag ${Math.round(bagFee)}`);
+          if (extraTotal > 0) breakdownParts.push(`Extra ${Math.round(extraTotal)}`);
 
           card.innerHTML = `
             <div class="dash-header">
@@ -1157,12 +1182,12 @@
             </div>
             <div class="kpi-grid">
               <div class="kpi">
-                <div class="kpi-label">${extraTotal > 0 ? "Total Trip Cost" : "Latest Price"}</div>
+                <div class="kpi-label">${addOnTotal > 0 ? "Total Trip Cost" : "Latest Price"}</div>
                 <div class="kpi-value ${latest <= targetInfo.value ? "good" : "accent"}">${Math.round(latestDisplay)} ${escapeHtml(currency)}</div>
-                <div class="kpi-meta">${extraTotal > 0 ? `Flight ${Math.round(latest)} + Extra ${Math.round(extraTotal)}` : escapeHtml(lastChecked || "Latest check")}</div>
+                <div class="kpi-meta">${addOnTotal > 0 ? breakdownParts.join(" + ") : escapeHtml(lastChecked || "Latest check")}</div>
               </div>
               <div class="kpi">
-                <div class="kpi-label">${extraTotal > 0 ? "Average Total" : "Average"}</div>
+                <div class="kpi-label">${addOnTotal > 0 ? "Average Total" : "Average"}</div>
                 <div class="kpi-value">${Math.round(avgDisplay)} ${escapeHtml(currency)}</div>
                 <div class="kpi-meta">${prices.length} ${prices.length === 1 ? "check" : "checks"}</div>
               </div>
@@ -1182,6 +1207,7 @@
             </div>
             ${actionBarHtml}
             ${offersHtml}
+            ${bagHtml}
             ${extrasHtml}
             ${similarHtml}
           `;
@@ -1265,6 +1291,28 @@
       });
     }
 
+    function renderBaggageCard(bagEst, currency) {
+      const fee = Number(bagEst.total_fee || 0);
+      const priceText = fee > 0 ? `+${Math.round(fee)} ${escapeHtml(currency)}` : `Included (0 ${escapeHtml(currency)})`;
+      const counts = Array.isArray(bagEst.leg_bags) && bagEst.leg_bags.length
+        ? bagEst.leg_bags.map((n, i) => `Leg ${i + 1}: ${n}`).join(" · ")
+        : `${Number(bagEst.outbound_bags || 0)} outbound · ${Number(bagEst.return_bags || 0)} return`;
+      const policyLink = bagEst.policy_url
+        ? `<a class="btn-link" href="${escapeHtml(bagEst.policy_url)}" target="_blank" rel="noopener noreferrer">Baggage Policy ↗</a>`
+        : "";
+      return `<div class="offer-card">
+        <div class="offer-top">
+          <div class="offer-price" style="${fee === 0 ? "color: var(--good);" : ""}">${priceText}</div>
+          <div class="offer-meta">
+            <strong>${escapeHtml(bagEst.airline || "Airline")}</strong>
+            <span class="badge">${escapeHtml(counts)}</span>
+            <span class="badge">${bagEst.included_in_fare ? "Included" : "Est. airline fee"}</span>
+            ${policyLink}
+          </div>
+        </div>
+      </div>`;
+    }
+
     function renderExtraLegCard(item, currency) {
       const tripTag = item.round_trip ? "Round-trip" : "One-way";
       const priceText = item.price > 0
@@ -1287,8 +1335,14 @@
     }
 
     const POPULAR_EXTRA_LEGS = {
-      YYQ: [{ mode: "train", from: "Winnipeg", to: "Churchill", round_trip: true, url: "https://www.viarail.ca/en", switchDestTo: "YWG" }],
-      YWG: [{ mode: "train", from: "Winnipeg", to: "Churchill", round_trip: true, url: "https://www.viarail.ca/en" }],
+      YYQ: [
+        { mode: "regional flight", from: "Winnipeg", to: "Churchill", round_trip: true, url: "https://www.calmair.com", switchDestTo: "YWG" },
+        { mode: "train", from: "Winnipeg", to: "Churchill", round_trip: true, url: "https://www.viarail.ca/en", switchDestTo: "YWG" }
+      ],
+      YWG: [
+        { mode: "regional flight", from: "Winnipeg", to: "Churchill", round_trip: true, url: "https://www.calmair.com" },
+        { mode: "train", from: "Winnipeg", to: "Churchill", round_trip: true, url: "https://www.viarail.ca/en" }
+      ],
       HND: [{ mode: "train", from: "Tokyo", to: "Kyoto", round_trip: true, url: "" }],
       NRT: [{ mode: "train", from: "Tokyo", to: "Kyoto", round_trip: true, url: "" }],
       KIX: [{ mode: "train", from: "Osaka", to: "Tokyo", round_trip: true, url: "" }],
@@ -1316,12 +1370,12 @@
 
     function getSuggestedExtraLegs(route) {
       const existing = (Array.isArray(route.extra_legs) ? route.extra_legs : [])
-        .map(e => `${String(e.from || "").toLowerCase()}|${String(e.to || "").toLowerCase()}`);
+        .map(e => `${String(e.mode || "train").toLowerCase()}|${String(e.from || "").toLowerCase()}|${String(e.to || "").toLowerCase()}`);
       const suggestions = [];
       const seen = new Set(existing);
 
       const pushUnique = (item) => {
-        const sig = `${item.from.toLowerCase()}|${item.to.toLowerCase()}`;
+        const sig = `${String(item.mode || "train").toLowerCase()}|${item.from.toLowerCase()}|${item.to.toLowerCase()}`;
         if (!item.from || !item.to || seen.has(sig)) return;
         seen.add(sig);
         suggestions.push(item);
@@ -1440,6 +1494,14 @@
                       <label>Departure date</label>
                       <input type="date" value="${escapeHtml(leg.depart_date)}" oninput="routes[${idx}].legs[${legIdx}].depart_date = this.value; refreshRouteHint(${idx})" />
                     </div>
+                    <div>
+                      <label>Checked Bags (this flight)</label>
+                      <select onchange="routes[${idx}].legs[${legIdx}].checked_bags = Number(this.value)">
+                        <option value="0" ${Number(leg.checked_bags || 0) === 0 ? "selected" : ""}>0 Checked</option>
+                        <option value="1" ${Number(leg.checked_bags || 0) === 1 ? "selected" : ""}>1 Checked (airline fee after fetch)</option>
+                        <option value="2" ${Number(leg.checked_bags || 0) === 2 ? "selected" : ""}>2 Checked</option>
+                      </select>
+                    </div>
                   </div>
                 </div>
               `).join("")}
@@ -1526,7 +1588,7 @@
             `).join("")}
             ${suggestedHtml}
             <div class="mode-actions">
-              <button type="button" class="btn-secondary" onclick="addExtraLeg(${idx})">🚆 + Add train / bus / ferry</button>
+              <button type="button" class="btn-secondary" onclick="addExtraLeg(${idx})">🚆 + Add train / bus / ferry / regional flight</button>
             </div>
           </div>
         `;
@@ -1557,14 +1619,23 @@
                 <option value="2" ${Number(r.carry_on_bags || 0) === 2 ? "selected" : ""}>2 Carry-on bags</option>
               </select>
             </div>
+            ${isMulti ? "" : `
             <div>
-              <label>Checked Bags (planned)</label>
-              <select onchange="routes[${idx}].checked_bags = Number(this.value)">
-                <option value="0" ${Number(r.checked_bags || 0) === 0 ? "selected" : ""}>0 Checked bags</option>
-                <option value="1" ${Number(r.checked_bags || 0) === 1 ? "selected" : ""}>1 Checked bag (~+$70–100 RT)</option>
-                <option value="2" ${Number(r.checked_bags || 0) === 2 ? "selected" : ""}>2 Checked bags</option>
+              <label>Outbound Checked Bag</label>
+              <select onchange="routes[${idx}].checked_bags_outbound = Number(this.value)">
+                <option value="0" ${Number(r.checked_bags_outbound ?? r.checked_bags ?? 0) === 0 ? "selected" : ""}>0 (Fly light going out)</option>
+                <option value="1" ${Number(r.checked_bags_outbound ?? r.checked_bags ?? 0) === 1 ? "selected" : ""}>1 Checked bag (fee fetched per airline)</option>
+                <option value="2" ${Number(r.checked_bags_outbound ?? r.checked_bags ?? 0) === 2 ? "selected" : ""}>2 Checked bags</option>
               </select>
             </div>
+            <div>
+              <label>Return Checked Bag</label>
+              <select onchange="routes[${idx}].checked_bags_return = Number(this.value)">
+                <option value="0" ${Number(r.checked_bags_return ?? r.checked_bags ?? 0) === 0 ? "selected" : ""}>0 Checked bags</option>
+                <option value="1" ${Number(r.checked_bags_return ?? r.checked_bags ?? 0) === 1 ? "selected" : ""}>1 Checked bag (e.g. return shopping)</option>
+                <option value="2" ${Number(r.checked_bags_return ?? r.checked_bags ?? 0) === 2 ? "selected" : ""}>2 Checked bags</option>
+              </select>
+            </div>`}
             <div>
               <label>Max Price Alert (optional — blank = Auto)</label>
               <input type="number" min="1" value="${manualValue}" oninput="updateManualTarget(${idx}, this.value)" placeholder="Auto" />
@@ -1707,7 +1778,9 @@
         return_date: "2027-06-21",
         max_stops: null,
         carry_on_bags: 0,
-        checked_bags: 0
+        checked_bags: 0,
+        checked_bags_outbound: 0,
+        checked_bags_return: 0
       });
       renderRoutes();
     }
@@ -1794,7 +1867,9 @@
           extra_legs: Array.isArray(r.extra_legs) ? r.extra_legs : [],
           max_stops: r.max_stops !== undefined ? r.max_stops : null,
           carry_on_bags: Number(r.carry_on_bags || 0),
-          checked_bags: Number(r.checked_bags || 0),
+          checked_bags: Number(r.checked_bags_outbound ?? r.checked_bags ?? 0),
+          checked_bags_outbound: Number(r.checked_bags_outbound ?? r.checked_bags ?? 0),
+          checked_bags_return: Number(r.checked_bags_return ?? r.checked_bags ?? 0),
           fallback_target_price: r.fallback_target_price || null
         };
         if (updatedRoute.depart_date_end) updatedRoute._dateRangeMode = true;
@@ -1991,6 +2066,8 @@
           max_stops: (row.max_stops !== null && row.max_stops !== undefined) ? Number(row.max_stops) : null,
           carry_on_bags: Number(row.carry_on_bags || 0),
           checked_bags: Number(row.checked_bags || 0),
+          checked_bags_outbound: Number(row.checked_bags_outbound ?? row.checked_bags ?? 0),
+          checked_bags_return: Number(row.checked_bags_return ?? row.checked_bags ?? 0),
           fallback_target_price: row.fallback_target_price ? Number(row.fallback_target_price) : null
         }));
 
@@ -2103,13 +2180,16 @@
               ? r.legs.map(leg => ({
                   origin: leg.origin.trim().toUpperCase(),
                   destination: leg.destination.trim().toUpperCase(),
-                  depart_date: leg.depart_date
+                  depart_date: leg.depart_date,
+                  checked_bags: [0, 1, 2].includes(Number(leg.checked_bags)) ? Number(leg.checked_bags) : 0
                 }))
               : null,
             extra_legs: cleanExtras.length ? cleanExtras : null,
             max_stops: (r.max_stops !== null && r.max_stops !== undefined && r.max_stops !== "" && [0, 1, 2].includes(Number(r.max_stops))) ? Number(r.max_stops) : null,
             carry_on_bags: [0, 1, 2].includes(Number(r.carry_on_bags)) ? Number(r.carry_on_bags) : 0,
-            checked_bags: [0, 1, 2].includes(Number(r.checked_bags)) ? Number(r.checked_bags) : 0,
+            checked_bags: [0, 1, 2].includes(Number(r.checked_bags_outbound ?? r.checked_bags)) ? Number(r.checked_bags_outbound ?? r.checked_bags) : 0,
+            checked_bags_outbound: [0, 1, 2].includes(Number(r.checked_bags_outbound ?? r.checked_bags)) ? Number(r.checked_bags_outbound ?? r.checked_bags) : 0,
+            checked_bags_return: [0, 1, 2].includes(Number(r.checked_bags_return ?? r.checked_bags)) ? Number(r.checked_bags_return ?? r.checked_bags) : 0,
             updated_at: nowIso
           };
 
