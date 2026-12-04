@@ -1,4 +1,5 @@
 import csv
+import html as html_lib
 import json
 import os
 import re
@@ -764,9 +765,10 @@ def evaluate_alert(
         )
         if price < threshold:
             return (
-                f"🔥 {name}\n"
-                f"Current price: {price:.0f} {route_currency} (below Mean {mean:.0f} - 2 SD = {threshold:.0f})\n"
-                f"Dates: {dates}\n"
+                f"Route: {name}\n"
+                f"Current fare: {price:.0f} {route_currency}\n"
+                f"Trigger: Statistically low fare (below Mean {mean:.0f} - 2 SD = {threshold:.0f})\n"
+                f"Travel dates: {dates}\n"
                 f"{footer}"
             )
         return None
@@ -778,9 +780,10 @@ def evaluate_alert(
         print(f"[Info] {name}: {price:.0f} {route_currency} vs manual target {manual_target:.0f}")
         if price <= manual_target:
             return (
-                f"🎯 {name}\n"
-                f"Current price: {price:.0f} {route_currency} (at or below manual target {manual_target:.0f})\n"
-                f"Dates: {dates}\n"
+                f"Route: {name}\n"
+                f"Current fare: {price:.0f} {route_currency}\n"
+                f"Trigger: At or below your manual target {manual_target:.0f} {route_currency}\n"
+                f"Travel dates: {dates}\n"
                 f"{footer}"
             )
         return None
@@ -798,10 +801,10 @@ def evaluate_alert(
         )
         if price <= target:
             return (
-                f"🎯 {name}\n"
-                f"Current price: {price:.0f} {route_currency} "
-                f"(at or below Google Flights typical low {target:.0f}; typical range {range_label})\n"
-                f"Dates: {dates}\n"
+                f"Route: {name}\n"
+                f"Current fare: {price:.0f} {route_currency}\n"
+                f"Trigger: At or below Google Flights typical low {target:.0f} {route_currency} (typical range {range_label})\n"
+                f"Travel dates: {dates}\n"
                 f"{footer}"
             )
         return None
@@ -815,10 +818,10 @@ def evaluate_alert(
         )
         if price <= target:
             return (
-                f"🎯 {name}\n"
-                f"Current price: {price:.0f} {route_currency} "
-                f"(at or below auto target {target:.0f}, {fallback_discount_pct:g}% below avg {avg_price:.0f})\n"
-                f"Dates: {dates}\n"
+                f"Route: {name}\n"
+                f"Current fare: {price:.0f} {route_currency}\n"
+                f"Trigger: At or below auto target {target:.0f} {route_currency} ({fallback_discount_pct:g}% below avg {avg_price:.0f})\n"
+                f"Travel dates: {dates}\n"
                 f"{footer}"
             )
         return None
@@ -894,7 +897,78 @@ class SupabaseRestClient:
         resp.raise_for_status()
 
 
+def _build_alert_html(subject: str, body: str) -> str:
+    blocks = [b.strip() for b in body.split("\n---\n") if b.strip()]
+    cards_html = []
+    for block in blocks:
+        lines_html = []
+        for line in block.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            if line.startswith("Book on Google Flights: "):
+                url = line.split("Book on Google Flights: ", 1)[1].strip()
+                lines_html.append(
+                    f'<div style="margin-top:10px;"><a href="{html_lib.escape(url)}" style="color:#38bdf8;font-weight:600;text-decoration:none;">View on Google Flights ↗</a></div>'
+                )
+            elif ": " in line:
+                k, v = line.split(": ", 1)
+                val_style = "color:#34d399;font-weight:700;font-size:15px;" if k == "Current fare" else "color:#f8fafc;"
+                lines_html.append(
+                    f'<div style="margin:4px 0;"><span style="color:#94a3b8;">{html_lib.escape(k)}:</span> <span style="{val_style}">{html_lib.escape(v)}</span></div>'
+                )
+            else:
+                lines_html.append(f'<div style="margin:4px 0;color:#cbd5e1;">{html_lib.escape(line)}</div>')
+        cards_html.append(
+            '<div style="background:#0d1526;border:1px solid rgba(148,163,184,0.18);border-radius:12px;padding:16px 18px;margin-bottom:14px;font-size:14px;line-height:1.55;">'
+            + "".join(lines_html)
+            + "</div>"
+        )
+
+    return (
+        '<div style="background:#080d1a;padding:32px 16px;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,sans-serif;color:#f8fafc;">'
+        '<div style="max-width:560px;margin:0 auto;background:#111b2e;border:1px solid rgba(148,163,184,0.2);border-radius:16px;padding:28px;">'
+        '<div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;">'
+        '<img src="https://flyfarescout.com/icon-512.png" alt="Fare Scout" width="32" height="32" style="border-radius:8px;vertical-align:middle;" />'
+        '<span style="font-size:18px;font-weight:700;color:#f8fafc;">Fare Scout</span>'
+        "</div>"
+        f'<div style="font-size:16px;font-weight:600;color:#e2e8f0;margin-bottom:6px;">{html_lib.escape(subject)}</div>'
+        '<p style="margin:0 0 18px;color:#94a3b8;font-size:13px;">One or more of your tracked itineraries dropped to or below your alert threshold:</p>'
+        + "".join(cards_html)
+        + '<a href="https://flyfarescout.com" style="display:inline-block;margin-top:6px;padding:12px 22px;background:#38bdf8;color:#08101f;font-weight:700;font-size:14px;text-decoration:none;border-radius:10px;">Open Fare Scout Dashboard →</a>'
+        '<p style="margin:22px 0 0;padding-top:16px;border-top:1px solid rgba(148,163,184,0.14);color:#64748b;font-size:12px;line-height:1.5;">'
+        'Manage or pause your route alerts anytime at <a href="https://flyfarescout.com" style="color:#38bdf8;text-decoration:none;">flyfarescout.com</a> · '
+        'Questions? Contact <a href="mailto:support@flyfarescout.com" style="color:#38bdf8;text-decoration:none;">support@flyfarescout.com</a>.'
+        "</p></div></div>"
+    )
+
+
 def send_email(subject: str, body: str, recipient: Optional[str] = None):
+    resend_key = os.environ.get("RESEND_API_KEY", "").strip()
+    if resend_key:
+        target_recipient = recipient or os.environ.get("ALERT_EMAIL") or os.environ.get("GMAIL_USER", "")
+        if not target_recipient:
+            raise ValueError("Missing alert recipient email")
+        from_addr = os.environ.get("RESEND_FROM", "Fare Scout Alerts <alerts@flyfarescout.com>").strip()
+        resp = requests.post(
+            "https://api.resend.com/emails",
+            headers={
+                "Authorization": f"Bearer {resend_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "from": from_addr,
+                "to": [target_recipient],
+                "reply_to": "support@flyfarescout.com",
+                "subject": subject,
+                "text": f"{body}\n\nOpen dashboard: https://flyfarescout.com",
+                "html": _build_alert_html(subject, body),
+            },
+            timeout=20,
+        )
+        resp.raise_for_status()
+        return
+
     sender = os.environ["GMAIL_USER"]
     password = os.environ["GMAIL_APP_PASSWORD"]
     target_recipient = recipient or os.environ.get("ALERT_EMAIL", sender)
@@ -927,12 +1001,20 @@ def send_telegram(chat_id: str, text: str):
 
 
 def dispatch_user_alerts(user_settings: dict, user_alerts: list[str]):
-    subject = f"✈️ Flight Price Alert ({len(user_alerts)} route(s) triggered)"
+    count = len(user_alerts)
+    subject = (
+        "Fare Scout Price Drop Alert — 1 Route Below Target"
+        if count == 1
+        else f"Fare Scout Price Drop Alert — {count} Routes Below Target"
+    )
     body = "\n---\n".join(user_alerts)
     chat_message = f"{subject}\n\n{body}"
 
     alert_email = str(user_settings.get("alert_email") or "").strip()
-    if alert_email and os.environ.get("GMAIL_USER") and os.environ.get("GMAIL_APP_PASSWORD"):
+    can_email = bool(os.environ.get("RESEND_API_KEY", "").strip()) or bool(
+        os.environ.get("GMAIL_USER") and os.environ.get("GMAIL_APP_PASSWORD")
+    )
+    if alert_email and can_email:
         try:
             send_email(subject=subject, body=body, recipient=alert_email)
             print(f"Alert email sent to {alert_email} ({len(user_alerts)} route(s))!")
