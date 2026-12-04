@@ -1646,7 +1646,7 @@
                 <option value="2" ${Number(r.carry_on_bags || 0) === 2 ? "selected" : ""}>2 Carry-on bags</option>
               </select>
             </div>
-            ${isMulti ? "" : `
+            ${isMultiCity ? "" : `
             <div>
               <label>Outbound Checked Bag</label>
               <select onchange="routes[${idx}].checked_bags_outbound = Number(this.value)">
