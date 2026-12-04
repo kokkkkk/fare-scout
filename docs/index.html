@@ -176,6 +176,12 @@
     .segment-list strong { color: var(--text); font-weight: 600; }
     .btn-link { display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; border-radius: 9px; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.3); color: var(--accent); text-decoration: none; font-size: 0.8rem; font-weight: 600; }
     .btn-link:hover { background: rgba(56, 189, 248, 0.18); text-decoration: none; }
+    .trip-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 14px 0 16px; padding: 12px 14px; background: rgba(15, 23, 42, 0.55); border: 1px solid var(--border); border-radius: 12px; }
+    .trip-actions-label { font-size: 0.72rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-right: 4px; }
+    .btn-cta { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 9px; background: linear-gradient(135deg, var(--accent), #0ea5e9); color: #08101f; font-size: 0.82rem; font-weight: 700; text-decoration: none; box-shadow: 0 4px 12px rgba(56, 189, 248, 0.22); transition: filter 0.15s ease, transform 0.12s ease; }
+    .btn-cta:hover { filter: brightness(1.06); transform: translateY(-1px); text-decoration: none; }
+    .btn-klook { display: inline-flex; align-items: center; gap: 6px; padding: 8px 13px; border-radius: 9px; background: rgba(129, 140, 248, 0.12); border: 1px solid rgba(129, 140, 248, 0.35); color: #c7d2fe; font-size: 0.82rem; font-weight: 600; text-decoration: none; transition: background 0.15s ease; }
+    .btn-klook:hover { background: rgba(129, 140, 248, 0.22); text-decoration: none; }
     .footer { text-align: center; margin-top: 28px; font-size: 0.78rem; color: var(--muted); }
     @media (max-width: 640px) {
       .hero h1 { font-size: 1.65rem; }
@@ -863,6 +869,40 @@
       return `https://tp.media/r?campaign_id=${AVIASALES_AFFILIATE.campaignId}&marker=${AVIASALES_AFFILIATE.marker}&p=${AVIASALES_AFFILIATE.p}&trs=${AVIASALES_AFFILIATE.trs}&u=${encodeURIComponent(targetUrl)}`;
     }
 
+    const KLOOK_AFFILIATE = {
+      marker: "816526",
+      trs: "611221",
+      p: "4110",
+      campaignId: "137"
+    };
+
+    function getDestinationCity(route) {
+      const destCode = (Array.isArray(route.legs) && route.legs.length > 0)
+        ? route.legs[0].destination
+        : route.destination;
+      return airportCityName(destCode) || "";
+    }
+
+    function buildKlookAffiliateUrl(route) {
+      const city = getDestinationCity(route);
+      const targetUrl = city
+        ? `https://www.klook.com/en-US/search/result/?query=${encodeURIComponent(city)}`
+        : "https://www.klook.com/";
+      return `https://tp.media/r?campaign_id=${KLOOK_AFFILIATE.campaignId}&marker=${KLOOK_AFFILIATE.marker}&p=${KLOOK_AFFILIATE.p}&trs=${KLOOK_AFFILIATE.trs}&u=${encodeURIComponent(targetUrl)}`;
+    }
+
+    function renderTripActionBar(route, gFlightsUrl, aviasalesUrl) {
+      const city = getDestinationCity(route);
+      const klookUrl = buildKlookAffiliateUrl(route);
+      const klookLabel = city ? `${city} Transfers, eSIM & Tours ↗` : "Transfers, eSIM & Tours ↗";
+      return `<div class="trip-actions">
+        <span class="trip-actions-label">Book &amp; Plan</span>
+        <a class="btn-cta" href="${escapeHtml(aviasalesUrl)}" target="_blank" rel="noopener noreferrer sponsored">✈️ Compare Flight Deals ↗</a>
+        <a class="btn-link" href="${escapeHtml(gFlightsUrl)}" target="_blank" rel="noopener noreferrer">Google Flights ↗</a>
+        <a class="btn-klook" href="${escapeHtml(klookUrl)}" target="_blank" rel="noopener noreferrer sponsored">🎟️ ${escapeHtml(klookLabel)}</a>
+      </div>`;
+    }
+
     function renderBestDateCard(item, route, currency) {
       const dateLabel = item.return ? `${item.depart} → ${item.return}` : `${item.depart} (One-way)`;
       const bookUrl = buildGoogleFlightsFallbackUrl(route, currency, item.depart, item.return || null);
@@ -1012,6 +1052,7 @@
           const details = entry && entry.latestDetails ? entry.latestDetails : null;
           const gFlightsUrl = (details && details.google_flights_url) ? details.google_flights_url : buildGoogleFlightsFallbackUrl(route, currency);
           const aviasalesUrl = buildAviasalesAffiliateUrl(route, currency);
+          const actionBarHtml = renderTripActionBar(route, gFlightsUrl, aviasalesUrl);
 
           const similarHtml = renderSimilarSection(key, currency);
 
@@ -1022,12 +1063,9 @@
                   <div class="dash-title">${escapeHtml(title)}</div>
                   <div class="dash-sub">${escapeHtml(routeDatesLabel(route))}</div>
                 </div>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                  <a class="btn-link" href="${escapeHtml(aviasalesUrl)}" target="_blank" rel="noopener noreferrer sponsored">Compare on Aviasales ↗</a>
-                  <a class="btn-link" href="${escapeHtml(gFlightsUrl)}" target="_blank" rel="noopener noreferrer">Google Flights ↗</a>
-                </div>
               </div>
               <div class="notice">No price checks recorded yet for your exact dates. Your chart will start on the next scheduled check (9 AM / 9 PM EST).</div>
+              ${actionBarHtml}
               ${similarHtml}
             `;
             container.appendChild(card);
@@ -1073,10 +1111,6 @@
                 <div class="dash-title">${escapeHtml(title)}</div>
                 <div class="dash-sub">${escapeHtml(routeDatesLabel(route))}</div>
               </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                <a class="btn-link" href="${escapeHtml(aviasalesUrl)}" target="_blank" rel="noopener noreferrer sponsored">Compare on Aviasales ↗</a>
-                <a class="btn-link" href="${escapeHtml(gFlightsUrl)}" target="_blank" rel="noopener noreferrer">Google Flights ↗</a>
-              </div>
             </div>
             <div class="kpi-grid">
               <div class="kpi">
@@ -1103,6 +1137,7 @@
             <div class="chart-wrap">
               <canvas id="${chartId}"></canvas>
             </div>
+            ${actionBarHtml}
             ${offersHtml}
             ${extrasHtml}
             ${similarHtml}
