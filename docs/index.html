@@ -1147,16 +1147,50 @@
       </div>`;
     }
 
-    function renderOfferCard(offer, currency, bookUrl) {
+    function renderOfferCard(offer, currency, bookUrl, route = null, bagEst = null) {
       const airlines = (offer.airlines && offer.airlines.length) ? offer.airlines.join(", ") : "Multiple airlines";
       const stops = Number(offer.stops || 0);
       const stopsLabel = stops === 0 ? "Nonstop" : (stops === 1 ? "1 stop" : `${stops} stops`);
       const duration = formatDuration(offer.total_duration);
-      const segmentsHtml = (offer.segments || []).map(seg => {
+      const isMulti = route && Array.isArray(route.legs) && route.legs.length > 1;
+      const isRoundTrip = !isMulti && route && Boolean(route.return_date);
+
+      const segLines = (offer.segments || []).map((seg, i) => {
         const flight = [seg.airline, seg.flight_number].filter(Boolean).join(" ");
         const times = [seg.depart, seg.arrive].filter(Boolean).join(" → ");
-        return `<div><strong>${escapeHtml(seg.from)} → ${escapeHtml(seg.to)}</strong>${flight ? ` · ${escapeHtml(flight)}` : ""}${times ? ` · ${escapeHtml(times)}` : ""}</div>`;
-      }).join("");
+        const prefix = i === 0 ? (isMulti ? "Flight 1 · " : (isRoundTrip ? "Departure · " : "")) : "";
+        return `<div>${prefix ? `<span style="color:var(--accent);font-weight:600;">${prefix}</span>` : ""}<strong>${escapeHtml(seg.from)} → ${escapeHtml(seg.to)}</strong>${flight ? ` · ${escapeHtml(flight)}` : ""}${times ? ` · ${escapeHtml(times)}` : ""}</div>`;
+      });
+
+      if (isRoundTrip) {
+        segLines.push(`<div><span style="color:var(--accent-2);font-weight:600;">Return · </span><strong>${escapeHtml(route.destination)} → ${escapeHtml(route.origin)}</strong> · ${escapeHtml(route.return_date)} · <span style="opacity:0.85;">Included in round-trip price (pick exact return time on booking page)</span></div>`);
+      } else if (isMulti) {
+        route.legs.slice(1).forEach((leg, i) => {
+          segLines.push(`<div><span style="color:var(--accent-2);font-weight:600;">Flight ${i + 2} · </span><strong>${escapeHtml(leg.origin)} → ${escapeHtml(leg.destination)}</strong> · ${escapeHtml(leg.depart_date)} · <span style="opacity:0.85;">Included in multi-city price (pick time on booking page)</span></div>`);
+        });
+      }
+
+      const segmentsHtml = segLines.join("");
+      const extsText = Array.isArray(offer.extensions) ? offer.extensions.join(" ").toLowerCase() : "";
+      const hasPlannedChecked = route && (
+        (isMulti && route.legs.some(l => Number(l.checked_bags || 0) > 0)) ||
+        (!isMulti && (Number(route.checked_bags_outbound ?? route.checked_bags ?? 0) > 0 || Number(route.checked_bags_return ?? route.checked_bags ?? 0) > 0))
+      );
+
+      let bagBadge = "";
+      if (bagEst && bagEst.included_in_fare) {
+        bagBadge = `<span class="badge nonstop">✓ Checked bag included</span>`;
+      } else if (bagEst && Number(bagEst.total_fee) > 0) {
+        bagBadge = `<span class="badge">Flight only · +${Math.round(bagEst.total_fee)} ${escapeHtml(currency)} bag separate</span>`;
+      } else if (extsText.includes("checked bag included") || extsText.includes("1st checked bag free")) {
+        bagBadge = `<span class="badge nonstop">✓ Checked bag included</span>`;
+      } else if (hasPlannedChecked) {
+        bagBadge = `<span class="badge">Flight only · Checked bag separate</span>`;
+      }
+
+      const tripTypeBadge = isMulti
+        ? `<span class="badge">Multi-city total</span>`
+        : (isRoundTrip ? `<span class="badge">Round-trip total</span>` : "");
 
       return `<div class="offer-card">
         <div class="offer-top">
@@ -1165,6 +1199,8 @@
             <span>${escapeHtml(airlines)}</span>
             <span class="badge ${stops === 0 ? "nonstop" : ""}">${escapeHtml(stopsLabel)}</span>
             ${duration ? `<span>${escapeHtml(duration)}</span>` : ""}
+            ${tripTypeBadge}
+            ${bagBadge}
             ${bookUrl ? `<a class="btn-link" href="${escapeHtml(bookUrl)}" target="_blank" rel="noopener noreferrer">Book ↗</a>` : ""}
           </div>
         </div>
@@ -1371,12 +1407,12 @@
                <div class="offers-list">${bestDates.map(item => renderBestDateCard(item, route, currency)).join("")}</div>`
             : offers.length
               ? `<div class="offers-title">Reference Flights (Cheapest from Latest Check)</div>
-                 <div class="offers-list">${offers.map(o => renderOfferCard(o, currency, gFlightsUrl)).join("")}</div>`
+                 <div class="offers-list">${offers.map(o => renderOfferCard(o, currency, gFlightsUrl, route, bagEst)).join("")}</div>`
               : `<div class="notice">Flight details (airlines, stops &amp; cheapest dates) will appear here after the next price check.</div>`;
 
           const bagHtml = bagEst
             ? `<div class="offers-title" style="margin-top: 14px;">Checked Baggage (${escapeHtml(bagEst.airline || "Airline")})</div>
-               <div class="offers-list">${renderBaggageCard(bagEst, currency)}</div>`
+               <div class="offers-list">${renderBaggageCard(bagEst, currency, route)}</div>`
             : "";
 
           const extrasHtml = hasExtras
@@ -1389,7 +1425,8 @@
           const lowestDisplay = lowest + addOnTotal;
           const targetDisplay = targetInfo.value + addOnTotal;
           const breakdownParts = [`Flight ${Math.round(latest)}`];
-          if (bagFee > 0) breakdownParts.push(`Bag ${Math.round(bagFee)}`);
+          if (bagFee > 0) breakdownParts.push(`Checked bag ${Math.round(bagFee)} (separate)`);
+          else if (bagEst && bagEst.included_in_fare) breakdownParts.push("Checked bag included");
           if (extraTotal > 0) breakdownParts.push(`Extra ${Math.round(extraTotal)}`);
           const shareSummary = `✈️ ${title} is ${Math.round(latestDisplay)} ${currency} (lowest seen: ${Math.round(lowestDisplay)} ${currency}) — tracked on Fare Scout: https://flyfarescout.com`;
           const dashActionBarHtml = renderTripActionBar(route, gFlightsUrl, aviasalesUrl, shareSummary);
@@ -1512,12 +1549,21 @@
       });
     }
 
-    function renderBaggageCard(bagEst, currency) {
+    function renderBaggageCard(bagEst, currency, route = null) {
       const fee = Number(bagEst.total_fee || 0);
       const priceText = fee > 0 ? `+${Math.round(fee)} ${escapeHtml(currency)}` : `Included (0 ${escapeHtml(currency)})`;
-      const counts = Array.isArray(bagEst.leg_bags) && bagEst.leg_bags.length
-        ? bagEst.leg_bags.map((n, i) => `Leg ${i + 1}: ${n}`).join(" · ")
-        : `${Number(bagEst.outbound_bags || 0)} outbound · ${Number(bagEst.return_bags || 0)} return`;
+      let counts = "";
+      if (Array.isArray(bagEst.leg_bags) && bagEst.leg_bags.length) {
+        const legs = route && Array.isArray(route.legs) ? route.legs : [];
+        counts = bagEst.leg_bags.map((n, i) => {
+          const segLabel = legs[i] && legs[i].origin && legs[i].destination
+            ? `${legs[i].origin}→${legs[i].destination}`
+            : `Flight ${i + 1}`;
+          return `${segLabel}: ${n} checked`;
+        }).join(" · ");
+      } else {
+        counts = `Outbound: ${Number(bagEst.outbound_bags || 0)} checked · Return: ${Number(bagEst.return_bags || 0)} checked`;
+      }
       const policyLink = bagEst.policy_url
         ? `<a class="btn-link" href="${escapeHtml(bagEst.policy_url)}" target="_blank" rel="noopener noreferrer">Baggage Policy ↗</a>`
         : "";
@@ -1527,7 +1573,7 @@
           <div class="offer-meta">
             <strong>${escapeHtml(bagEst.airline || "Airline")}</strong>
             <span class="badge">${escapeHtml(counts)}</span>
-            <span class="badge">${bagEst.included_in_fare ? "Included" : "Est. airline fee"}</span>
+            <span class="badge ${bagEst.included_in_fare ? "nonstop" : ""}">${bagEst.included_in_fare ? "✓ Included in fare" : "Separate airline fee (est.)"}</span>
             ${policyLink}
           </div>
         </div>
