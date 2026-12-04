@@ -554,8 +554,8 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    // MCP Streamable HTTP JSON-RPC endpoint (POST / or POST /mcp)
-    if (req.method === "POST" && (rawPath === "/" || rawPath === "/mcp")) {
+    // MCP Streamable HTTP JSON-RPC endpoint (POST /, POST /mcp, or POST /openapi.json)
+    if (req.method === "POST" && (rawPath === "/" || rawPath === "/mcp" || rawPath === "/openapi.json")) {
       const rpc = await req.json();
       return await handleMcpRpc(rpc, userSettings);
     }
