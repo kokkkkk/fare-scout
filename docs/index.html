@@ -218,6 +218,14 @@
     .trend-price.good { color: var(--good); }
     .trend-low { font-size: 0.73rem; color: var(--muted); }
     .trend-spark { width: 100%; height: 34px; display: block; }
+    .route-pill-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .route-pill { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: var(--card); border: 1px solid var(--border); color: var(--muted); font-size: 0.84rem; font-weight: 600; cursor: pointer; transition: all 0.15s ease; }
+    .route-pill:hover { border-color: var(--border-strong); color: var(--text); }
+    .route-pill.active { background: rgba(56, 189, 248, 0.14); border-color: rgba(56, 189, 248, 0.55); color: var(--text); box-shadow: 0 4px 12px rgba(56, 189, 248, 0.15); }
+    .route-pill-price { font-size: 0.78rem; padding: 2px 7px; border-radius: 999px; background: rgba(15, 23, 42, 0.75); color: var(--accent); }
+    .route-pill.deal .route-pill-price { background: rgba(52, 211, 153, 0.15); color: var(--good); }
+    .route-header-toggle { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; cursor: pointer; user-select: none; }
+    .route-summary-sub { font-size: 0.78rem; color: var(--muted); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     @media (max-width: 640px) { .ai-row { grid-template-columns: 1fr; } }
     .footer { text-align: center; margin-top: 28px; font-size: 0.78rem; color: var(--muted); }
     @media (max-width: 640px) {
@@ -1240,6 +1248,19 @@
       `;
     }
 
+    let selectedDashRoute = 0;
+    let expandedRouteIdx = 0;
+
+    function selectDashRoute(val) {
+      selectedDashRoute = val;
+      renderDashboard();
+    }
+
+    function toggleRouteCard(idx) {
+      expandedRouteIdx = (expandedRouteIdx === idx) ? -1 : idx;
+      renderRoutes();
+    }
+
     function renderDashboard() {
       const container = document.getElementById("dashboardContainer");
       if (!container) return;
@@ -1259,7 +1280,41 @@
       const discountPct = Number(document.getElementById("alertSensitivity").value) || 10;
       let chartCounter = 0;
 
-      routes.forEach(route => {
+      if (selectedDashRoute !== "all" && (typeof selectedDashRoute !== "number" || selectedDashRoute < 0 || selectedDashRoute >= routes.length)) {
+        selectedDashRoute = 0;
+      }
+
+      // Render horizontal route-switcher pill bar when tracking 2+ routes
+      if (routes.length > 1) {
+        const pillBar = document.createElement("div");
+        pillBar.className = "route-pill-bar";
+        pillBar.setAttribute("role", "tablist");
+        const pillsHtml = routes.map((r, rIdx) => {
+          const sList = expandedSeriesKeys(r, currency);
+          const firstEntry = sList.length ? priceHistory[sList[0].key] : null;
+          const prices = firstEntry && firstEntry.prices ? firstEntry.prices : [];
+          const latest = prices.length ? prices[prices.length - 1] : null;
+          const manualTarget = Number(r.fallback_target_price) > 0 ? Number(r.fallback_target_price) : 0;
+          const targetVal = firstEntry && prices.length ? computeTargetInfo(firstEntry, manualTarget, discountPct).value : null;
+          const isDeal = latest !== null && targetVal !== null && latest <= targetVal;
+          const pricePill = latest !== null ? `${isDeal ? "🔥 " : ""}${Math.round(latest)} ${escapeHtml(currency)}` : "New";
+          const isActive = selectedDashRoute === rIdx;
+          const label = (r.name && r.name.trim()) ? r.name.trim() : `Route #${rIdx + 1}`;
+          return `<button type="button" role="tab" class="route-pill ${isActive ? "active" : ""} ${isDeal ? "deal" : ""}" onclick="selectDashRoute(${rIdx})">
+            <span>${escapeHtml(label)}</span>
+            <span class="route-pill-price">${pricePill}</span>
+          </button>`;
+        }).join("");
+        const allActive = selectedDashRoute === "all";
+        pillBar.innerHTML = `${pillsHtml}<button type="button" role="tab" class="route-pill ${allActive ? "active" : ""}" onclick="selectDashRoute('all')">All (${routes.length})</button>`;
+        container.appendChild(pillBar);
+      }
+
+      const routesToRender = selectedDashRoute === "all"
+        ? routes
+        : [routes[selectedDashRoute]].filter(Boolean);
+
+      routesToRender.forEach(route => {
         const seriesList = expandedSeriesKeys(route, currency);
         const manualTarget = Number(route.fallback_target_price) > 0 ? Number(route.fallback_target_price) : 0;
 
@@ -1758,11 +1813,18 @@
             </div>
           </div>
         `;
+        const isCollapsible = routes.length > 1;
+        const isExpanded = !isCollapsible || expandedRouteIdx === idx;
+        const routeTitle = (r.name && r.name.trim()) ? r.name.trim() : `Route #${idx + 1}`;
         div.innerHTML = `
-          <div class="route-header">
-            <strong>Route #${idx + 1}</strong>
+          <div class="route-header" style="${isExpanded ? "" : "margin-bottom:0;"}">
+            <div class="route-header-toggle" onclick="${isCollapsible ? `toggleRouteCard(${idx})` : ""}">
+              <strong>${isCollapsible ? (isExpanded ? "▾ " : "▸ ") : ""}${escapeHtml(routeTitle)}</strong>
+              ${isExpanded ? "" : `<span class="route-summary-sub">${escapeHtml(routeDatesLabel(r))}</span>`}
+            </div>
             <button class="btn-danger" onclick="removeRoute(${idx})">Remove</button>
           </div>
+          <div class="${isExpanded ? "" : "hidden"}">
           <div class="grid">
             <div>
               <label>Route Label</label>
@@ -1811,6 +1873,7 @@
           ${modeSwitchHtml}
           ${itineraryFields}
           ${extrasEditorHtml}
+          </div>
         `;
         container.appendChild(div);
       });
@@ -1948,6 +2011,7 @@
         checked_bags_outbound: 0,
         checked_bags_return: 0
       });
+      expandedRouteIdx = routes.length - 1;
       renderRoutes();
     }
 
@@ -2042,8 +2106,10 @@
 
         if (targetIdx !== null) {
           routes[targetIdx] = updatedRoute;
+          expandedRouteIdx = targetIdx;
         } else {
           routes.push(updatedRoute);
+          expandedRouteIdx = routes.length - 1;
         }
         renderRoutes();
         if (input) input.value = "";
