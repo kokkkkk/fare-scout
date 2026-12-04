@@ -119,6 +119,7 @@ const MCP_TOOLS = [
             },
           },
         },
+        max_stops: { type: "integer", enum: [0, 1, 2], description: "Optional max stops filter: 0 = Nonstop only, 1 = Max 1 stop, 2 = Max 2 stops (omit for any)" },
         fallback_target_price: { type: "number", description: "Optional manual max price alert (omit for Auto)" },
       },
     },
@@ -191,6 +192,11 @@ function splitCodes(value: unknown): string[] {
 
 function expandedSeriesKeys(route: Record<string, unknown>, currency: string): Array<{ key: string; label: string | null }> {
   const curr = String(currency || "CAD").trim().toUpperCase();
+  const rawMs = route.max_stops;
+  const stopsSuffix =
+    rawMs !== null && rawMs !== undefined && rawMs !== "" && [0, 1, 2].includes(Number(rawMs))
+      ? `|S${Number(rawMs)}`
+      : "";
   const legs = route.legs as Array<Record<string, unknown>> | null | undefined;
   if (Array.isArray(legs) && legs.length > 0) {
     const parts = legs.map((leg) => {
@@ -199,7 +205,7 @@ function expandedSeriesKeys(route: Record<string, unknown>, currency: string): A
       const depart = String(leg.depart_date ?? "").trim();
       return `${orig}-${dest}@${depart}`;
     });
-    return [{ key: `MULTI|${parts.join(";")}|${curr}`, label: null }];
+    return [{ key: `MULTI|${parts.join(";")}|${curr}${stopsSuffix}`, label: null }];
   }
 
   const origins = splitCodes(route.origin);
@@ -216,9 +222,9 @@ function expandedSeriesKeys(route: Record<string, unknown>, currency: string): A
       if (departEnd) {
         const td = Number(route.trip_days);
         const lenPart = Number.isFinite(td) && td > 0 ? `${Math.round(td)}D` : "ONEWAY";
-        out.push({ key: `RANGE|${o}|${d}|${depart}..${departEnd}|${lenPart}|${curr}`, label: multiPair ? `${o}-${d}` : null });
+        out.push({ key: `RANGE|${o}|${d}|${depart}..${departEnd}|${lenPart}|${curr}${stopsSuffix}`, label: multiPair ? `${o}-${d}` : null });
       } else {
-        out.push({ key: `SIMPLE|${o}|${d}|${depart}|${ret}|${curr}`, label: multiPair ? `${o}-${d}` : null });
+        out.push({ key: `SIMPLE|${o}|${d}|${depart}|${ret}|${curr}${stopsSuffix}`, label: multiPair ? `${o}-${d}` : null });
       }
     }
   }
@@ -411,6 +417,7 @@ async function loadEnrichedRoutes(userSettings: Record<string, unknown>) {
         trip_days: r.trip_days,
         return_date: r.return_date,
         legs: r.legs,
+        max_stops: r.max_stops ?? null,
         checks_recorded: n,
         latest_price: latest,
         average_price: avg,
@@ -441,6 +448,12 @@ async function createRouteForUser(userSettings: Record<string, unknown>, body: R
     throw new Error("Simple/range routes require origin, destination, and depart_date");
   }
 
+  const rawMs = body.max_stops;
+  const maxStops =
+    rawMs !== null && rawMs !== undefined && rawMs !== "" && [0, 1, 2].includes(Number(rawMs))
+      ? Number(rawMs)
+      : null;
+
   const payload = {
     user_id: userSettings.user_id,
     name,
@@ -452,6 +465,7 @@ async function createRouteForUser(userSettings: Record<string, unknown>, body: R
     return_date: isMulti || isRange ? null : (body.return_date ? String(body.return_date).trim() : null),
     legs: isMulti ? body.legs : null,
     extra_legs: Array.isArray(body.extra_legs) && body.extra_legs.length ? body.extra_legs : null,
+    max_stops: maxStops,
     fallback_target_price: Number(body.fallback_target_price) > 0 ? Number(body.fallback_target_price) : null,
     updated_at: new Date().toISOString(),
   };
@@ -520,7 +534,12 @@ async function handleMcpRpc(rpc: Record<string, unknown>, userSettings: Record<s
       let resultData: unknown;
       if (toolName === "list_routes") {
         const routes = await loadEnrichedRoutes(userSettings);
-        resultData = { currency: userSettings.currency || "CAD", routes };
+        resultData = {
+          plan: userSettings.plan || "free",
+          max_routes: Number(userSettings.max_routes || 3),
+          currency: userSettings.currency || "CAD",
+          routes,
+        };
       } else if (toolName === "get_deals") {
         const routes = await loadEnrichedRoutes(userSettings);
         const deals = routes.filter((r) => r.is_deal);

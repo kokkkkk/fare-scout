@@ -107,6 +107,7 @@
         <div class="signed-in-bar">
           <div>
             Signed in as <strong id="userEmailDisplay"></strong>
+            <span class="badge" id="planQuotaBadge" style="margin-left: 8px;"></span>
           </div>
           <div class="actions">
             <button class="btn-secondary" onclick="loadUserData()">Reload</button>
@@ -224,6 +225,8 @@
   <script>
     let supabaseClient = null;
     let currentUser = null;
+    let userPlan = "free";
+    let userMaxRoutes = 3;
     let routes = [];
     let deletedRouteIds = [];
     let airportDirectoryPromise = null;
@@ -492,6 +495,11 @@
 
     function expandedSeriesKeys(route, currency) {
       const curr = String(currency || "CAD").trim().toUpperCase();
+      const rawMs = route.max_stops;
+      const stopsSuffix =
+        rawMs !== null && rawMs !== undefined && rawMs !== "" && [0, 1, 2].includes(Number(rawMs))
+          ? `|S${Number(rawMs)}`
+          : "";
       if (Array.isArray(route.legs) && route.legs.length > 0) {
         const parts = route.legs.map(leg => {
           const orig = splitCodes(leg.origin).join(",");
@@ -499,7 +507,7 @@
           const depart = String(leg.depart_date || "").trim();
           return `${orig}-${dest}@${depart}`;
         });
-        return [{ key: `MULTI|${parts.join(";")}|${curr}`, label: null }];
+        return [{ key: `MULTI|${parts.join(";")}|${curr}${stopsSuffix}`, label: null }];
       }
 
       const origins = splitCodes(route.origin || route.origins);
@@ -517,12 +525,12 @@
             const tripDays = Number(route.trip_days);
             const lenPart = Number.isFinite(tripDays) && tripDays > 0 ? `${Math.round(tripDays)}D` : "ONEWAY";
             pairs.push({
-              key: `RANGE|${o}|${d}|${depart}..${departEnd}|${lenPart}|${curr}`,
+              key: `RANGE|${o}|${d}|${depart}..${departEnd}|${lenPart}|${curr}${stopsSuffix}`,
               label: multiPair ? `${o}-${d}` : null
             });
           } else {
             pairs.push({
-              key: `SIMPLE|${o}|${d}|${depart}|${ret}|${curr}`,
+              key: `SIMPLE|${o}|${d}|${depart}|${ret}|${curr}${stopsSuffix}`,
               label: multiPair ? `${o}-${d}` : null
             });
           }
@@ -1123,7 +1131,16 @@
       </div>`;
     }
 
+    function updatePlanBadge() {
+      const el = document.getElementById("planQuotaBadge");
+      if (!el) return;
+      const planLabel = userPlan === "pro" ? "Pro" : "Free";
+      el.textContent = `${planLabel} · ${routes.length}/${userMaxRoutes} routes`;
+      el.classList.toggle("nonstop", userPlan === "pro");
+    }
+
     function renderRoutes() {
+      updatePlanBadge();
       const container = document.getElementById("routesContainer");
       container.innerHTML = "";
       if (!routes.length) {
@@ -1262,6 +1279,15 @@
               <input value="${escapeHtml(r.name)}" oninput="updateRouteName(${idx}, this.value)" placeholder="Toronto to Churchill" />
             </div>
             <div>
+              <label>Max Stops</label>
+              <select onchange="routes[${idx}].max_stops = this.value === '' ? null : Number(this.value); refreshRouteHint(${idx})">
+                <option value="" ${r.max_stops === null || r.max_stops === undefined || r.max_stops === "" ? "selected" : ""}>Any stops</option>
+                <option value="0" ${Number(r.max_stops) === 0 && r.max_stops !== null && r.max_stops !== "" ? "selected" : ""}>Nonstop only</option>
+                <option value="1" ${Number(r.max_stops) === 1 ? "selected" : ""}>Max 1 stop</option>
+                <option value="2" ${Number(r.max_stops) === 2 ? "selected" : ""}>Max 2 stops</option>
+              </select>
+            </div>
+            <div>
               <label>Max Price Alert (optional — blank = Auto)</label>
               <input type="number" min="1" value="${manualValue}" oninput="updateManualTarget(${idx}, this.value)" placeholder="Auto" />
               <div class="price-hint" id="price-hint-${idx}">${routeTargetSummary(r)}</div>
@@ -1372,12 +1398,19 @@
     }
 
     function addRoute() {
+      if (routes.length >= userMaxRoutes) {
+        const msg = `Route limit reached (${routes.length}/${userMaxRoutes} on ${userPlan === "pro" ? "Pro" : "Free"} plan). Remove a route to add another.`;
+        setStatus(msg, true);
+        showToast(msg, true);
+        return;
+      }
       routes.push({
         name: "New Route",
         origin: "YYZ",
         destination: "BUD",
         depart_date: "2027-06-01",
-        return_date: "2027-06-21"
+        return_date: "2027-06-21",
+        max_stops: null
       });
       renderRoutes();
     }
@@ -1511,6 +1544,8 @@
         if (routesRes.error) throw routesRes.error;
 
         const s = settingsRes.data || {};
+        userPlan = s.plan === "pro" ? "pro" : "free";
+        userMaxRoutes = Number(s.max_routes) > 0 ? Number(s.max_routes) : 3;
         document.getElementById("alertEmail").value = s.alert_email || currentUser.email || "";
         document.getElementById("telegramChatId").value = s.telegram_chat_id || "";
         document.getElementById("currency").value = s.currency || "CAD";
@@ -1534,6 +1569,7 @@
           return_date: row.return_date || "",
           legs: Array.isArray(row.legs) && row.legs.length ? row.legs : undefined,
           extra_legs: Array.isArray(row.extra_legs) && row.extra_legs.length ? row.extra_legs : [],
+          max_stops: (row.max_stops !== null && row.max_stops !== undefined) ? Number(row.max_stops) : null,
           fallback_target_price: row.fallback_target_price ? Number(row.fallback_target_price) : null
         }));
 
@@ -1650,6 +1686,7 @@
                 }))
               : null,
             extra_legs: cleanExtras.length ? cleanExtras : null,
+            max_stops: (r.max_stops !== null && r.max_stops !== undefined && r.max_stops !== "" && [0, 1, 2].includes(Number(r.max_stops))) ? Number(r.max_stops) : null,
             updated_at: nowIso
           };
 

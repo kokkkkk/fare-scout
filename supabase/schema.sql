@@ -7,6 +7,8 @@ create table if not exists public.user_settings (
   alert_email text not null,
   telegram_chat_id text,
   connector_api_key text unique,
+  plan text not null default 'free' check (plan in ('free', 'pro')),
+  max_routes integer not null default 3 check (max_routes >= 1),
   currency text not null default 'CAD',
   min_data_points_for_sd integer not null default 14 check (min_data_points_for_sd >= 2),
   fallback_discount_pct numeric not null default 10 check (fallback_discount_pct > 0 and fallback_discount_pct < 100),
@@ -26,6 +28,7 @@ create table if not exists public.routes (
   return_date date,
   legs jsonb,
   extra_legs jsonb,
+  max_stops integer check (max_stops is null or max_stops in (0, 1, 2)),
   fallback_target_price numeric check (fallback_target_price is null or fallback_target_price > 0),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()

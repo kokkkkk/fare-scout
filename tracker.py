@@ -25,6 +25,20 @@ class FlightQuote:
     details: Optional[dict] = None
 
 
+def _serpapi_stops_param(route: dict) -> Optional[str]:
+    raw = route.get("max_stops")
+    if raw is None or isinstance(raw, bool):
+        return None
+    try:
+        val = int(raw)
+    except (TypeError, ValueError):
+        return None
+    # SerpApi google_flights stops: 1=Nonstop, 2=1 stop or fewer, 3=2 stops or fewer
+    if val in (0, 1, 2):
+        return str(val + 1)
+    return None
+
+
 def fetch_lowest_price(route: dict, currency: str = "CAD") -> Optional[FlightQuote]:
     api_key = os.environ.get("SERPAPI_KEY")
     if not api_key:
@@ -32,12 +46,15 @@ def fetch_lowest_price(route: dict, currency: str = "CAD") -> Optional[FlightQuo
         return None
 
     legs = route.get("legs")
+    stops_param = _serpapi_stops_param(route)
     params = {
         "engine": "google_flights",
         "currency": route.get("currency", currency),
         "hl": "en",
         "api_key": api_key,
     }
+    if stops_param:
+        params["stops"] = stops_param
 
     if legs:
         multi_city_legs = []
@@ -73,6 +90,8 @@ def fetch_lowest_price(route: dict, currency: str = "CAD") -> Optional[FlightQuo
             cal_params["round_trip_days"] = str(int(trip_days))
         else:
             cal_params["type"] = "2"
+        if stops_param:
+            cal_params["stops"] = stops_param
         return fetch_calendar_from_serpapi(route, cal_params)
 
     params["departure_id"] = route["origin"]
@@ -221,12 +240,17 @@ def fetch_from_serpapi(route: dict, params: dict) -> Optional[FlightQuote]:
             print(f"[Error] {route['name']}: SerpApi error: {data['error']}")
             return None
 
+        raw_max_stops = route.get("max_stops")
+        max_stops = int(raw_max_stops) if isinstance(raw_max_stops, (int, float)) and not isinstance(raw_max_stops, bool) and int(raw_max_stops) in (0, 1, 2) else None
+
         offers = []
         for group_key in ("best_flights", "other_flights"):
             for item in data.get(group_key, []):
                 price = item.get("price")
                 if isinstance(price, (int, float)) and price > 0:
-                    offers.append(summarize_offer(item, group_key))
+                    offer = summarize_offer(item, group_key)
+                    if max_stops is None or offer["stops"] <= max_stops:
+                        offers.append(offer)
 
         if not offers:
             print(f"[Debug] {route['name']}: found 0 priced itineraries")
@@ -609,6 +633,12 @@ def evaluate_alert(
 
 def build_route_key(route: dict, currency: str = "CAD") -> str:
     curr = str(route.get("currency") or currency or "CAD").strip().upper()
+    raw_ms = route.get("max_stops")
+    stops_suffix = (
+        f"|S{int(raw_ms)}"
+        if isinstance(raw_ms, (int, float)) and not isinstance(raw_ms, bool) and int(raw_ms) in (0, 1, 2)
+        else ""
+    )
     if route.get("legs"):
         parts = []
         for leg in route["legs"]:
@@ -616,7 +646,7 @@ def build_route_key(route: dict, currency: str = "CAD") -> str:
             dest = ",".join(normalize_airports(leg.get("destination")))
             depart = str(leg.get("depart_date") or "").strip()
             parts.append(f"{orig}-{dest}@{depart}")
-        return f"MULTI|{';'.join(parts)}|{curr}"
+        return f"MULTI|{';'.join(parts)}|{curr}{stops_suffix}"
 
     orig = ",".join(normalize_airports(route.get("origin")))
     dest = ",".join(normalize_airports(route.get("destination")))
@@ -625,10 +655,10 @@ def build_route_key(route: dict, currency: str = "CAD") -> str:
     if depart_end:
         trip_days = route.get("trip_days")
         len_part = f"{int(trip_days)}D" if isinstance(trip_days, (int, float)) and int(trip_days) > 0 else "ONEWAY"
-        return f"RANGE|{orig}|{dest}|{depart}..{depart_end}|{len_part}|{curr}"
+        return f"RANGE|{orig}|{dest}|{depart}..{depart_end}|{len_part}|{curr}{stops_suffix}"
 
     ret = str(route.get("return_date") or "").strip() or "ONEWAY"
-    return f"SIMPLE|{orig}|{dest}|{depart}|{ret}|{curr}"
+    return f"SIMPLE|{orig}|{dest}|{depart}|{ret}|{curr}{stops_suffix}"
 
 
 class SupabaseRestClient:
