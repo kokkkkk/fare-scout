@@ -1,4 +1,5 @@
 import csv
+import html as html_lib
 import json
 import os
 import re
@@ -894,7 +895,45 @@ class SupabaseRestClient:
         resp.raise_for_status()
 
 
+def _build_alert_html(subject: str, body: str) -> str:
+    escaped_body = html_lib.escape(body).replace("\n", "<br/>")
+    return (
+        '<div style="background:#080d1a;padding:28px 16px;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,sans-serif;color:#f8fafc;">'
+        '<div style="max-width:540px;margin:0 auto;background:#111b2e;border:1px solid rgba(148,163,184,0.2);border-radius:16px;padding:24px;">'
+        f'<div style="font-size:18px;font-weight:700;margin-bottom:12px;">{html_lib.escape(subject)}</div>'
+        f'<div style="color:#cbd5e1;font-size:14px;line-height:1.6;margin-bottom:20px;">{escaped_body}</div>'
+        '<a href="https://flyfarescout.com" style="display:inline-block;padding:11px 20px;background:#38bdf8;color:#08101f;font-weight:700;font-size:14px;text-decoration:none;border-radius:10px;">Open Fare Scout Dashboard →</a>'
+        '<p style="margin:20px 0 0;color:#94a3b8;font-size:12px;">Sent by Fare Scout · <a href="mailto:support@flyfarescout.com" style="color:#38bdf8;">support@flyfarescout.com</a></p>'
+        '</div></div>'
+    )
+
+
 def send_email(subject: str, body: str, recipient: Optional[str] = None):
+    resend_key = os.environ.get("RESEND_API_KEY", "").strip()
+    if resend_key:
+        target_recipient = recipient or os.environ.get("ALERT_EMAIL") or os.environ.get("GMAIL_USER", "")
+        if not target_recipient:
+            raise ValueError("Missing alert recipient email")
+        from_addr = os.environ.get("RESEND_FROM", "Fare Scout Alerts <alerts@flyfarescout.com>").strip()
+        resp = requests.post(
+            "https://api.resend.com/emails",
+            headers={
+                "Authorization": f"Bearer {resend_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "from": from_addr,
+                "to": [target_recipient],
+                "reply_to": "support@flyfarescout.com",
+                "subject": subject,
+                "text": f"{body}\n\nOpen dashboard: https://flyfarescout.com",
+                "html": _build_alert_html(subject, body),
+            },
+            timeout=20,
+        )
+        resp.raise_for_status()
+        return
+
     sender = os.environ["GMAIL_USER"]
     password = os.environ["GMAIL_APP_PASSWORD"]
     target_recipient = recipient or os.environ.get("ALERT_EMAIL", sender)
@@ -932,7 +971,10 @@ def dispatch_user_alerts(user_settings: dict, user_alerts: list[str]):
     chat_message = f"{subject}\n\n{body}"
 
     alert_email = str(user_settings.get("alert_email") or "").strip()
-    if alert_email and os.environ.get("GMAIL_USER") and os.environ.get("GMAIL_APP_PASSWORD"):
+    can_email = bool(os.environ.get("RESEND_API_KEY", "").strip()) or bool(
+        os.environ.get("GMAIL_USER") and os.environ.get("GMAIL_APP_PASSWORD")
+    )
+    if alert_email and can_email:
         try:
             send_email(subject=subject, body=body, recipient=alert_email)
             print(f"Alert email sent to {alert_email} ({len(user_alerts)} route(s))!")
