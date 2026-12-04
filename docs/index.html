@@ -182,6 +182,11 @@
     .btn-cta:hover { filter: brightness(1.06); transform: translateY(-1px); text-decoration: none; }
     .btn-klook { display: inline-flex; align-items: center; gap: 6px; padding: 8px 13px; border-radius: 9px; background: rgba(129, 140, 248, 0.12); border: 1px solid rgba(129, 140, 248, 0.35); color: #c7d2fe; font-size: 0.82rem; font-weight: 600; text-decoration: none; transition: background 0.15s ease; }
     .btn-klook:hover { background: rgba(129, 140, 248, 0.22); text-decoration: none; }
+    .ai-builder { background: linear-gradient(135deg, rgba(56, 189, 248, 0.08), rgba(129, 140, 248, 0.08)); border: 1px solid rgba(56, 189, 248, 0.3); }
+    .ai-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; }
+    .ai-result-note { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(15, 23, 42, 0.65); border: 1px solid rgba(52, 211, 153, 0.35); color: #cbd5e1; font-size: 0.82rem; line-height: 1.5; }
+    .ai-result-note strong { color: #6ee7b7; }
+    @media (max-width: 640px) { .ai-row { grid-template-columns: 1fr; } }
     .footer { text-align: center; margin-top: 28px; font-size: 0.78rem; color: var(--muted); }
     @media (max-width: 640px) {
       .hero h1 { font-size: 1.65rem; }
@@ -341,6 +346,19 @@
               Paste the <strong>MCP Server URL</strong> into Claude or Gemini to sign in with your Fare Scout account via OAuth 2.1.
             </div>
           </div>
+        </div>
+
+        <!-- AI Trip Builder -->
+        <div class="card ai-builder">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+            <strong style="font-size:0.95rem;">✨ Describe Your Trip (AI Auto-Fill)</strong>
+            <span class="badge" style="border-color:rgba(56,189,248,0.35);color:var(--accent);">Auto-sets airports, dates &amp; luggage</span>
+          </div>
+          <div class="ai-row">
+            <input id="aiTripPrompt" maxlength="350" placeholder="e.g. Toronto to Churchill in early November for 5 days, nonstop if possible, winter gear" onkeydown="if(event.key==='Enter') parseTripWithAI()" />
+            <button type="button" class="btn-primary" id="aiParseBtn" onclick="parseTripWithAI()">✨ Auto-Fill Route</button>
+          </div>
+          <div id="aiParseStatus" class="hidden"></div>
         </div>
 
         <!-- Routes List -->
@@ -642,6 +660,12 @@
         rawMs !== null && rawMs !== undefined && rawMs !== "" && [0, 1, 2].includes(Number(rawMs))
           ? `|S${Number(rawMs)}`
           : "";
+      const rawBags = route.carry_on_bags;
+      const bagsSuffix =
+        rawBags !== null && rawBags !== undefined && rawBags !== "" && [1, 2].includes(Number(rawBags))
+          ? `|B${Number(rawBags)}`
+          : "";
+      const filterSuffix = `${stopsSuffix}${bagsSuffix}`;
       if (Array.isArray(route.legs) && route.legs.length > 0) {
         const parts = route.legs.map(leg => {
           const orig = splitCodes(leg.origin).join(",");
@@ -649,7 +673,7 @@
           const depart = String(leg.depart_date || "").trim();
           return `${orig}-${dest}@${depart}`;
         });
-        return [{ key: `MULTI|${parts.join(";")}|${curr}${stopsSuffix}`, label: null }];
+        return [{ key: `MULTI|${parts.join(";")}|${curr}${filterSuffix}`, label: null }];
       }
 
       const origins = splitCodes(route.origin || route.origins);
@@ -667,12 +691,12 @@
             const tripDays = Number(route.trip_days);
             const lenPart = Number.isFinite(tripDays) && tripDays > 0 ? `${Math.round(tripDays)}D` : "ONEWAY";
             pairs.push({
-              key: `RANGE|${o}|${d}|${depart}..${departEnd}|${lenPart}|${curr}${stopsSuffix}`,
+              key: `RANGE|${o}|${d}|${depart}..${departEnd}|${lenPart}|${curr}${filterSuffix}`,
               label: multiPair ? `${o}-${d}` : null
             });
           } else {
             pairs.push({
-              key: `SIMPLE|${o}|${d}|${depart}|${ret}|${curr}${stopsSuffix}`,
+              key: `SIMPLE|${o}|${d}|${depart}|${ret}|${curr}${filterSuffix}`,
               label: multiPair ? `${o}-${d}` : null
             });
           }
@@ -782,16 +806,26 @@
       return d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
     }
 
+    function routeLuggageLabel(route) {
+      const carry = Number(route.carry_on_bags || 0);
+      const checked = Number(route.checked_bags || 0);
+      const parts = [];
+      if (carry > 0) parts.push(`${carry} carry-on`);
+      if (checked > 0) parts.push(`${checked} checked`);
+      return parts.length ? ` · 🧳 ${parts.join(" + ")}` : "";
+    }
+
     function routeDatesLabel(route) {
+      const bags = routeLuggageLabel(route);
       if (Array.isArray(route.legs) && route.legs.length > 0) {
-        return route.legs.map(l => `${l.origin}→${l.destination} (${l.depart_date})`).join(" · ");
+        return route.legs.map(l => `${l.origin}→${l.destination} (${l.depart_date})`).join(" · ") + bags;
       }
       if (route.depart_date_end) {
         const days = Number(route.trip_days);
         const lenLabel = Number.isFinite(days) && days > 0 ? `${Math.round(days)}-day round trip` : "One-way";
-        return `${route.origin || ""}→${route.destination || ""} · Flexible: ${route.depart_date || ""} to ${route.depart_date_end} (${lenLabel})`;
+        return `${route.origin || ""}→${route.destination || ""} · Flexible: ${route.depart_date || ""} to ${route.depart_date_end} (${lenLabel})${bags}`;
       }
-      return `${route.origin || ""}→${route.destination || ""} · ${route.depart_date || ""}${route.return_date ? " → " + route.return_date : " (One-way)"}`;
+      return `${route.origin || ""}→${route.destination || ""} · ${route.depart_date || ""}${route.return_date ? " → " + route.return_date : " (One-way)"}${bags}`;
     }
 
     function computeTargetInfo(entry, manualTarget, discountPct) {
@@ -1507,6 +1541,22 @@
               </select>
             </div>
             <div>
+              <label>Carry-on Bags (included in fare)</label>
+              <select onchange="routes[${idx}].carry_on_bags = Number(this.value); refreshRouteHint(${idx})">
+                <option value="0" ${Number(r.carry_on_bags || 0) === 0 ? "selected" : ""}>0 (Personal item only)</option>
+                <option value="1" ${Number(r.carry_on_bags || 0) === 1 ? "selected" : ""}>1 Carry-on bag</option>
+                <option value="2" ${Number(r.carry_on_bags || 0) === 2 ? "selected" : ""}>2 Carry-on bags</option>
+              </select>
+            </div>
+            <div>
+              <label>Checked Bags (planned)</label>
+              <select onchange="routes[${idx}].checked_bags = Number(this.value)">
+                <option value="0" ${Number(r.checked_bags || 0) === 0 ? "selected" : ""}>0 Checked bags</option>
+                <option value="1" ${Number(r.checked_bags || 0) === 1 ? "selected" : ""}>1 Checked bag (~+$70–100 RT)</option>
+                <option value="2" ${Number(r.checked_bags || 0) === 2 ? "selected" : ""}>2 Checked bags</option>
+              </select>
+            </div>
+            <div>
               <label>Max Price Alert (optional — blank = Auto)</label>
               <input type="number" min="1" value="${manualValue}" oninput="updateManualTarget(${idx}, this.value)" placeholder="Auto" />
               <div class="price-hint" id="price-hint-${idx}">${routeTargetSummary(r)}</div>
@@ -1630,9 +1680,107 @@
         destination: "BUD",
         depart_date: "2027-06-01",
         return_date: "2027-06-21",
-        max_stops: null
+        max_stops: null,
+        carry_on_bags: 0,
+        checked_bags: 0
       });
       renderRoutes();
+    }
+
+    async function parseTripWithAI() {
+      const input = document.getElementById("aiTripPrompt");
+      const btn = document.getElementById("aiParseBtn");
+      const statusBox = document.getElementById("aiParseStatus");
+      const prompt = (input ? input.value : "").trim();
+      if (!prompt || prompt.length < 4) {
+        showToast("Describe your trip first (e.g. 'Toronto to Tokyo in May for 10 days').", true);
+        return;
+      }
+      if (routes.length >= userMaxRoutes) {
+        const msg = `Route limit reached (${routes.length}/${userMaxRoutes} on ${userPlan === "pro" ? "Pro" : "Free"} plan). Remove a route to add another.`;
+        showToast(msg, true);
+        return;
+      }
+      if (!supabaseClient || !currentUser) {
+        showToast("Sign in first to use AI Auto-Fill.", true);
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "Thinking...";
+      if (statusBox) {
+        statusBox.className = "ai-result-note";
+        statusBox.innerHTML = "Parsing your trip &amp; estimating luggage needs...";
+      }
+
+      try {
+        const { data: sessionData } = await supabaseClient.auth.getSession();
+        const token = sessionData && sessionData.session ? sessionData.session.access_token : "";
+        if (!token) throw new Error("Session expired. Please sign in again.");
+
+        const res = await fetch("/api/parse-trip", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            prompt,
+            today: new Date().toISOString().slice(0, 10),
+            currency: (document.getElementById("currency") && document.getElementById("currency").value) || "CAD"
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+
+        const r = data.route || {};
+        const isMulti = Array.isArray(r.legs) && r.legs.length >= 2;
+        const newRoute = {
+          name: r.name || "AI Route",
+          origin: isMulti ? "" : (r.origin || ""),
+          destination: isMulti ? "" : (r.destination || ""),
+          depart_date: isMulti ? "" : (r.depart_date || ""),
+          depart_date_end: isMulti ? "" : (r.depart_date_end || ""),
+          trip_days: isMulti ? null : (r.trip_days || null),
+          return_date: isMulti ? "" : (r.return_date || ""),
+          legs: isMulti ? r.legs : undefined,
+          extra_legs: Array.isArray(r.extra_legs) ? r.extra_legs : [],
+          max_stops: r.max_stops !== undefined ? r.max_stops : null,
+          carry_on_bags: Number(r.carry_on_bags || 0),
+          checked_bags: Number(r.checked_bags || 0),
+          fallback_target_price: r.fallback_target_price || null
+        };
+        if (newRoute.depart_date_end) newRoute._dateRangeMode = true;
+
+        routes.push(newRoute);
+        renderRoutes();
+        if (input) input.value = "";
+
+        const bits = [];
+        bits.push(`<strong>✓ Route pre-filled:</strong> ${escapeHtml(newRoute.name)}`);
+        if (data.luggage_reason) {
+          bits.push(`<div>🧳 <strong>Luggage:</strong> ${escapeHtml(data.luggage_reason)}</div>`);
+        }
+        if (data.notes) {
+          bits.push(`<div>💡 ${escapeHtml(data.notes)}</div>`);
+        }
+        bits.push(`<div style="margin-top:4px;color:var(--muted);">Review the new route card below and click <strong>Save Changes</strong> to start tracking.</div>`);
+        if (statusBox) {
+          statusBox.className = "ai-result-note";
+          statusBox.innerHTML = bits.join("");
+        }
+        showToast("✓ Route auto-filled! Review below and click Save Changes.", false);
+      } catch (err) {
+        if (statusBox) {
+          statusBox.className = "ai-result-note";
+          statusBox.style.borderColor = "rgba(248, 113, 113, 0.45)";
+          statusBox.innerHTML = `<strong style="color:#fca5a5;">Could not auto-fill:</strong> ${escapeHtml(err.message)}`;
+        }
+        showToast("AI Auto-Fill failed: " + err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "✨ Auto-Fill Route";
+      }
     }
 
     function removeRoute(idx) {
@@ -1790,6 +1938,8 @@
           legs: Array.isArray(row.legs) && row.legs.length ? row.legs : undefined,
           extra_legs: Array.isArray(row.extra_legs) && row.extra_legs.length ? row.extra_legs : [],
           max_stops: (row.max_stops !== null && row.max_stops !== undefined) ? Number(row.max_stops) : null,
+          carry_on_bags: Number(row.carry_on_bags || 0),
+          checked_bags: Number(row.checked_bags || 0),
           fallback_target_price: row.fallback_target_price ? Number(row.fallback_target_price) : null
         }));
 
@@ -1907,6 +2057,8 @@
               : null,
             extra_legs: cleanExtras.length ? cleanExtras : null,
             max_stops: (r.max_stops !== null && r.max_stops !== undefined && r.max_stops !== "" && [0, 1, 2].includes(Number(r.max_stops))) ? Number(r.max_stops) : null,
+            carry_on_bags: [0, 1, 2].includes(Number(r.carry_on_bags)) ? Number(r.carry_on_bags) : 0,
+            checked_bags: [0, 1, 2].includes(Number(r.checked_bags)) ? Number(r.checked_bags) : 0,
             updated_at: nowIso
           };
 

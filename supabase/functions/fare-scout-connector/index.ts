@@ -120,6 +120,8 @@ const MCP_TOOLS = [
           },
         },
         max_stops: { type: "integer", enum: [0, 1, 2], description: "Optional max stops filter: 0 = Nonstop only, 1 = Max 1 stop, 2 = Max 2 stops (omit for any)" },
+        carry_on_bags: { type: "integer", enum: [0, 1, 2], description: "Number of carry-on bags to include in fare search (0 = personal item only, 1 = 1 carry-on included, 2 = 2 carry-ons)" },
+        checked_bags: { type: "integer", enum: [0, 1, 2], description: "Number of checked bags planned (tracked for trip cost reference)" },
         fallback_target_price: { type: "number", description: "Optional manual max price alert (omit for Auto)" },
       },
     },
@@ -197,6 +199,12 @@ function expandedSeriesKeys(route: Record<string, unknown>, currency: string): A
     rawMs !== null && rawMs !== undefined && rawMs !== "" && [0, 1, 2].includes(Number(rawMs))
       ? `|S${Number(rawMs)}`
       : "";
+  const rawBags = route.carry_on_bags;
+  const bagsSuffix =
+    rawBags !== null && rawBags !== undefined && rawBags !== "" && [1, 2].includes(Number(rawBags))
+      ? `|B${Number(rawBags)}`
+      : "";
+  const filterSuffix = `${stopsSuffix}${bagsSuffix}`;
   const legs = route.legs as Array<Record<string, unknown>> | null | undefined;
   if (Array.isArray(legs) && legs.length > 0) {
     const parts = legs.map((leg) => {
@@ -205,7 +213,7 @@ function expandedSeriesKeys(route: Record<string, unknown>, currency: string): A
       const depart = String(leg.depart_date ?? "").trim();
       return `${orig}-${dest}@${depart}`;
     });
-    return [{ key: `MULTI|${parts.join(";")}|${curr}${stopsSuffix}`, label: null }];
+    return [{ key: `MULTI|${parts.join(";")}|${curr}${filterSuffix}`, label: null }];
   }
 
   const origins = splitCodes(route.origin);
@@ -222,9 +230,9 @@ function expandedSeriesKeys(route: Record<string, unknown>, currency: string): A
       if (departEnd) {
         const td = Number(route.trip_days);
         const lenPart = Number.isFinite(td) && td > 0 ? `${Math.round(td)}D` : "ONEWAY";
-        out.push({ key: `RANGE|${o}|${d}|${depart}..${departEnd}|${lenPart}|${curr}${stopsSuffix}`, label: multiPair ? `${o}-${d}` : null });
+        out.push({ key: `RANGE|${o}|${d}|${depart}..${departEnd}|${lenPart}|${curr}${filterSuffix}`, label: multiPair ? `${o}-${d}` : null });
       } else {
-        out.push({ key: `SIMPLE|${o}|${d}|${depart}|${ret}|${curr}${stopsSuffix}`, label: multiPair ? `${o}-${d}` : null });
+        out.push({ key: `SIMPLE|${o}|${d}|${depart}|${ret}|${curr}${filterSuffix}`, label: multiPair ? `${o}-${d}` : null });
       }
     }
   }
@@ -418,6 +426,8 @@ async function loadEnrichedRoutes(userSettings: Record<string, unknown>) {
         return_date: r.return_date,
         legs: r.legs,
         max_stops: r.max_stops ?? null,
+        carry_on_bags: Number(r.carry_on_bags ?? 0),
+        checked_bags: Number(r.checked_bags ?? 0),
         checks_recorded: n,
         latest_price: latest,
         average_price: avg,
@@ -453,6 +463,8 @@ async function createRouteForUser(userSettings: Record<string, unknown>, body: R
     rawMs !== null && rawMs !== undefined && rawMs !== "" && [0, 1, 2].includes(Number(rawMs))
       ? Number(rawMs)
       : null;
+  const carryOnBags = [0, 1, 2].includes(Number(body.carry_on_bags)) ? Number(body.carry_on_bags) : 0;
+  const checkedBags = [0, 1, 2].includes(Number(body.checked_bags)) ? Number(body.checked_bags) : 0;
 
   const payload = {
     user_id: userSettings.user_id,
@@ -466,6 +478,8 @@ async function createRouteForUser(userSettings: Record<string, unknown>, body: R
     legs: isMulti ? body.legs : null,
     extra_legs: Array.isArray(body.extra_legs) && body.extra_legs.length ? body.extra_legs : null,
     max_stops: maxStops,
+    carry_on_bags: carryOnBags,
+    checked_bags: checkedBags,
     fallback_target_price: Number(body.fallback_target_price) > 0 ? Number(body.fallback_target_price) : null,
     updated_at: new Date().toISOString(),
   };

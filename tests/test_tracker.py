@@ -21,6 +21,12 @@ def test_build_route_key_variants():
     nonstop = dict(simple, max_stops=0)
     assert tracker.build_route_key(nonstop, "CAD") == "SIMPLE|YYZ|BUD|2027-06-01|2027-06-21|CAD|S0"
 
+    with_bag = dict(nonstop, carry_on_bags=1)
+    assert tracker.build_route_key(with_bag, "CAD") == "SIMPLE|YYZ|BUD|2027-06-01|2027-06-21|CAD|S0|B1"
+
+    zero_bag = dict(simple, carry_on_bags=0)
+    assert tracker.build_route_key(zero_bag, "CAD") == "SIMPLE|YYZ|BUD|2027-06-01|2027-06-21|CAD"
+
     flex = {"origin": "YYZ", "destination": "YWG", "depart_date": "2027-10-29", "depart_date_end": "2027-11-26", "trip_days": 5, "max_stops": 1}
     assert tracker.build_route_key(flex, "CAD") == "RANGE|YYZ|YWG|2027-10-29..2027-11-26|5D|CAD|S1"
 
@@ -38,6 +44,13 @@ def test_serpapi_stops_param():
     assert tracker._serpapi_stops_param({"max_stops": 0}) == "1"
     assert tracker._serpapi_stops_param({"max_stops": 1}) == "2"
     assert tracker._serpapi_stops_param({"max_stops": 2}) == "3"
+
+
+def test_serpapi_bags_param():
+    assert tracker._serpapi_bags_param({}) is None
+    assert tracker._serpapi_bags_param({"carry_on_bags": 0}) is None
+    assert tracker._serpapi_bags_param({"carry_on_bags": 1}) == "1"
+    assert tracker._serpapi_bags_param({"carry_on_bags": 2}) == "2"
 
 
 def test_extract_price_insights():
