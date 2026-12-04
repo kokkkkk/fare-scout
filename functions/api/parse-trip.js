@@ -107,7 +107,7 @@ function extractJsonObject(raw) {
 }
 
 export function sanitizeParsedTrip(parsed) {
-  const rawMode = String(parsed.mode || "exact").toLowerCase();
+  const rawMode = String(parsed.mode || "").toLowerCase();
   const rawLegs = Array.isArray(parsed.legs) ? parsed.legs.slice(0, 6) : [];
   const validLegs = rawLegs
     .map((l) => ({
@@ -117,11 +117,11 @@ export function sanitizeParsedTrip(parsed) {
     }))
     .filter((l) => l.origin && l.destination && l.depart_date);
 
-  const isMulti = rawMode === "multi_city" && validLegs.length >= 2;
+  const isMulti = (rawMode === "multi_city" || !rawMode) && validLegs.length >= 2;
   const origin = isMulti ? "" : cleanIata(parsed.origin);
   const destination = isMulti ? "" : cleanIata(parsed.destination);
   const departDate = isMulti ? "" : cleanDate(parsed.depart_date);
-  const departDateEnd = !isMulti && rawMode === "flexible" ? cleanDate(parsed.depart_date_end) : "";
+  const departDateEnd = !isMulti && (rawMode === "flexible" || !rawMode) ? cleanDate(parsed.depart_date_end) : "";
   const returnDate = !isMulti && !departDateEnd ? cleanDate(parsed.return_date) : "";
   const tripDays = departDateEnd ? clampInt(parsed.trip_days, 1, 365, null) : null;
 
@@ -184,6 +184,17 @@ export function sanitizeParsedTrip(parsed) {
 }
 
 export async function onRequestPost(context) {
+  try {
+    return await handleParseTrip(context);
+  } catch (err) {
+    return jsonResponse(
+      { error: `Unexpected server error: ${err && err.message ? err.message : String(err)}` },
+      500
+    );
+  }
+}
+
+async function handleParseTrip(context) {
   const { request, env } = context;
 
   // 1. Verify Supabase user JWT so only signed-in Fare Scout users can invoke AI
@@ -306,7 +317,12 @@ Smart rules:
       max_tokens: 420,
     });
 
-    const rawText = aiResult && (aiResult.response ?? aiResult.result ?? aiResult);
+    const rawText =
+      aiResult &&
+      (aiResult.response ??
+        (aiResult.choices && aiResult.choices[0] && aiResult.choices[0].message && aiResult.choices[0].message.content) ??
+        aiResult.result ??
+        aiResult);
     const parsed = extractJsonObject(rawText);
     if (!parsed || parsed.rejected === true) {
       return jsonResponse({ error: "Please describe a flight or trip (cities and approximate dates)." }, 400);

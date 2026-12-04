@@ -1768,8 +1768,13 @@
           },
           body: JSON.stringify(reqPayload)
         });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+        const rawText = await res.text();
+        let data = {};
+        try { data = JSON.parse(rawText); } catch {}
+        if (!res.ok) {
+          const snippet = rawText ? rawText.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 140) : "";
+          throw new Error(data.error || `Request failed (${res.status})${snippet ? ": " + snippet : ""}`);
+        }
 
         const r = data.route || {};
         const isMulti = Array.isArray(r.legs) && r.legs.length >= 2;
