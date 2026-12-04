@@ -612,7 +612,7 @@
 
         const cards = [];
         for (const [key, info] of grouped.entries()) {
-          if (cards.length >= 4) break;
+          if (cards.length >= 6) break;
           const meta = parsePublicRouteKey(key);
           if (!meta) continue;
           const latest = info.prices[info.prices.length - 1];
