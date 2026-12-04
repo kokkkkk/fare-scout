@@ -259,13 +259,23 @@ async function authenticate(req: Request): Promise<Record<string, unknown> | nul
   }
 
   // Return default settings context for newly signed-in OAuth user
-  return {
+  const defaultSettings = {
     user_id: authUser.id,
     alert_email: authUser.email || "",
     currency: "CAD",
     min_data_points_for_sd: 14,
     fallback_discount_pct: 10,
+    updated_at: new Date().toISOString(),
   };
+
+  // Persist default user_settings so tracker.py immediately tracks routes created via OAuth/MCP
+  await sbRest("user_settings?on_conflict=user_id", {
+    method: "POST",
+    headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
+    body: JSON.stringify(defaultSettings),
+  }).catch(() => null);
+
+  return defaultSettings;
 }
 
 async function loadEnrichedRoutes(userSettings: Record<string, unknown>) {

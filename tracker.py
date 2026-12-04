@@ -739,10 +739,15 @@ def run_supabase_mode(supabase_url: str, service_role_key: str):
 
     for configured_route in route_rows:
         user_id = configured_route.get("user_id")
-        user_settings = settings_by_user.get(user_id)
-        if not user_settings:
-            print(f"[Warn] Skipping route '{configured_route.get('name')}' (missing user_settings)")
-            continue
+        user_settings = settings_by_user.get(user_id) or {
+            "user_id": user_id,
+            "currency": "CAD",
+            "min_data_points_for_sd": 14,
+            "fallback_discount_pct": 10,
+        }
+        if user_id not in settings_by_user:
+            print(f"[Warn] Route '{configured_route.get('name')}' has no user_settings; tracking with default CAD settings")
+            settings_by_user[user_id] = user_settings
 
         currency = user_settings.get("currency") or "CAD"
         min_points = max(2, int(user_settings.get("min_data_points_for_sd") or 14))
