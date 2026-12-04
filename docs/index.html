@@ -369,35 +369,35 @@
           </div>
           <div id="connectorPanel" class="hidden" style="margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border);">
             <div class="route-header" style="margin-bottom: 10px;">
-              <strong>AI Agent Connector (MCP + OAuth 2.1)</strong>
-              <button type="button" class="btn-secondary" onclick="generateConnectorKey()">Generate / Rotate Key</button>
+              <strong>AI Agent Connector (Claude &amp; Gemini · OAuth 2.1)</strong>
             </div>
-            <div class="grid">
-              <div>
-                <label for="connectorMcpUrl">MCP Server URL (Gemini / Claude / Muse OAuth)</label>
-                <div class="actions" style="gap: 6px; flex-wrap: nowrap;">
-                  <input id="connectorMcpUrl" readonly />
-                  <button type="button" class="btn-secondary" onclick="copyField('connectorMcpUrl', 'MCP Server URL')">Copy</button>
-                </div>
-              </div>
-              <div>
-                <label for="connectorSpecUrl">OpenAPI URL (Bearer-key clients)</label>
-                <div class="actions" style="gap: 6px; flex-wrap: nowrap;">
-                  <input id="connectorSpecUrl" readonly />
-                  <button type="button" class="btn-secondary" onclick="copyField('connectorSpecUrl', 'OpenAPI URL')">Copy</button>
-                </div>
-              </div>
-              <div>
-                <label for="connectorApiKey">Optional Bearer API Key</label>
-                <div class="actions" style="gap: 6px; flex-wrap: nowrap;">
-                  <input id="connectorApiKey" type="password" readonly placeholder="Click Generate / Rotate Key" />
-                  <button type="button" class="btn-secondary" onclick="copyField('connectorApiKey', 'Connector API Key')">Copy</button>
-                </div>
+            <div>
+              <label for="connectorMcpUrl">MCP Server URL — paste into Claude or Gemini (no API key or Client ID needed)</label>
+              <div class="actions" style="gap: 8px; flex-wrap: nowrap;">
+                <input id="connectorMcpUrl" readonly value="https://mcp.flyfarescout.com" />
+                <button type="button" class="btn-primary" style="padding: 9px 14px;" onclick="copyField('connectorMcpUrl', 'MCP Server URL')">Copy URL</button>
               </div>
             </div>
-            <div class="price-hint" style="margin-top: 8px;">
-              Paste the <strong>MCP Server URL</strong> into Claude or Gemini to sign in with your Fare Scout account via OAuth 2.1.
-            </div>
+            <details style="margin-top: 12px;">
+              <summary style="cursor: pointer; font-size: 0.78rem; color: var(--muted);">Advanced: OpenAPI URL &amp; Bearer API Key (for non-OAuth scripts)</summary>
+              <div class="grid" style="margin-top: 10px;">
+                <div>
+                  <label for="connectorSpecUrl">OpenAPI Spec URL</label>
+                  <div class="actions" style="gap: 6px; flex-wrap: nowrap;">
+                    <input id="connectorSpecUrl" readonly />
+                    <button type="button" class="btn-secondary" onclick="copyField('connectorSpecUrl', 'OpenAPI URL')">Copy</button>
+                  </div>
+                </div>
+                <div>
+                  <label for="connectorApiKey">Bearer API Key</label>
+                  <div class="actions" style="gap: 6px; flex-wrap: nowrap;">
+                    <input id="connectorApiKey" type="password" readonly placeholder="Click Generate Key" />
+                    <button type="button" class="btn-secondary" onclick="copyField('connectorApiKey', 'Connector API Key')">Copy</button>
+                    <button type="button" class="btn-secondary" onclick="generateConnectorKey()">Generate</button>
+                  </div>
+                </div>
+              </div>
+            </details>
           </div>
         </div>
 
@@ -427,7 +427,7 @@
       </div>
     </div>
     <div class="footer">
-      Airport data by <a href="https://ourairports.com/data/" target="_blank" rel="noopener noreferrer">OurAirports</a> · <a href="privacy.html">Privacy Policy</a> · <a href="https://github.com/kokkkkk/fare-scout" target="_blank" rel="noopener noreferrer">GitHub</a>
+      Airport data by <a href="https://ourairports.com/data/" target="_blank" rel="noopener noreferrer">OurAirports</a> · <a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms</a> · <a href="https://github.com/kokkkkk/fare-scout" target="_blank" rel="noopener noreferrer">GitHub</a>
       <div style="margin-top:6px;font-size:0.74rem;opacity:0.8;">Some booking links are affiliate links that help keep Fare Scout free at no extra cost to you.</div>
     </div>
   </div>
@@ -2321,10 +2321,9 @@
         document.getElementById("alertEmail").value = s.alert_email || currentUser.email || "";
         document.getElementById("telegramChatId").value = s.telegram_chat_id || "";
         document.getElementById("currency").value = s.currency || "CAD";
-        const cfg = window.FARESCOUT_SUPABASE || {};
-        const mcpUrl = cfg.url ? `${cfg.url.replace(/\/$/, "")}/functions/v1/fare-scout-connector` : "";
+        const mcpUrl = "https://mcp.flyfarescout.com";
         document.getElementById("connectorMcpUrl").value = mcpUrl;
-        document.getElementById("connectorSpecUrl").value = mcpUrl ? `${mcpUrl}/openapi.json` : "";
+        document.getElementById("connectorSpecUrl").value = `${mcpUrl}/openapi.json`;
         document.getElementById("connectorApiKey").value = s.connector_api_key || "";
         const savedDiscount = Number(s.fallback_discount_pct ?? 10);
         const preset = savedDiscount <= 7 ? "5" : savedDiscount >= 13 ? "15" : "10";

@@ -68,7 +68,7 @@ Fare Scout tracks all of it in one dashboard and alerts you only when prices gen
 Use the Streamable HTTP MCP endpoint with standard **OAuth 2.1 (Dynamic Client Registration)**:
 
 ```text
-https://vjennaakdmwsmlrucioj.supabase.co/functions/v1/fare-scout-connector
+https://mcp.flyfarescout.com
 ```
 
 Example prompts once connected:
