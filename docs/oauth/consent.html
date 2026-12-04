@@ -4,28 +4,34 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Authorize Fare Scout</title>
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
-    :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --danger: #f87171; --border: #334155; }
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { margin: 0; padding: 24px; background: var(--bg); color: var(--text); display: grid; place-items: center; min-height: 100vh; }
-    .card { width: 100%; max-width: 460px; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 24px; }
-    h1 { margin: 0 0 8px; font-size: 1.35rem; }
-    p { margin: 0 0 14px; color: var(--muted); font-size: 0.92rem; line-height: 1.5; }
-    label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
-    input { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid var(--border); background: #0f172a; color: var(--text); font-size: 0.92rem; margin-bottom: 12px; }
-    button { padding: 10px 16px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.9rem; }
+    :root { --bg: #080d1a; --surface: #0d1526; --card: #111b2e; --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --danger: #f87171; --border: rgba(148, 163, 184, 0.16); }
+    * { box-sizing: border-box; font-family: "Inter", system-ui, -apple-system, sans-serif; }
+    body { margin: 0; padding: 24px; background: radial-gradient(800px 380px at 50% -100px, rgba(56, 189, 248, 0.14), transparent 70%), var(--bg); color: var(--text); display: grid; place-items: center; min-height: 100vh; }
+    .card { width: 100%; max-width: 460px; background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 26px; box-shadow: 0 12px 32px rgba(2, 6, 23, 0.45); }
+    h1 { margin: 0 0 10px; font-size: 1.35rem; letter-spacing: -0.02em; display: flex; align-items: center; gap: 10px; }
+    h1 img { width: 28px; height: 28px; border-radius: 8px; }
+    p { margin: 0 0 14px; color: var(--muted); font-size: 0.92rem; line-height: 1.55; }
+    label { display: block; font-size: 0.78rem; font-weight: 500; color: var(--muted); margin-bottom: 5px; }
+    input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 0.92rem; margin-bottom: 12px; }
+    input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16); }
+    button { padding: 10px 16px; border: none; border-radius: 10px; font-weight: 600; cursor: pointer; font-size: 0.9rem; }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
-    .btn-primary { background: var(--accent); color: #0f172a; }
-    .btn-danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
+    .btn-primary { background: linear-gradient(135deg, var(--accent), #0ea5e9); color: #08101f; }
+    .btn-danger { background: rgba(248, 113, 113, 0.08); color: var(--danger); border: 1px solid rgba(248, 113, 113, 0.35); }
     .actions { display: flex; gap: 10px; margin-top: 16px; }
     .status { font-size: 0.86rem; color: var(--accent); margin-top: 12px; }
-    .box { background: #0f172a; border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin: 14px 0; font-size: 0.88rem; }
+    .box { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin: 14px 0; font-size: 0.88rem; }
     .hidden { display: none !important; }
   </style>
 </head>
 <body>
   <div class="card">
-    <h1>✈️ Authorize Fare Scout</h1>
+    <h1><img src="../favicon.svg" alt="Fare Scout" />Authorize Fare Scout</h1>
     <div id="loadingView"><p>Loading authorization request...</p></div>
 
     <div id="loginView" class="hidden">
