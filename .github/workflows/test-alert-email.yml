@@ -1,0 +1,29 @@
+name: Test Alert Email
+
+on:
+  workflow_dispatch:
+    inputs:
+      recipient:
+        description: "Email address to receive the sample Fare Scout alert"
+        required: true
+        default: "ko.kiki12355@gmail.com"
+        type: string
+
+jobs:
+  send-test-email:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - run: pip install -r requirements.txt
+
+      - name: Send sample branded alert email
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+        run: python tracker.py --test-email "${{ inputs.recipient }}"
