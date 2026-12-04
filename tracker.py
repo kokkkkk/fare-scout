@@ -6,7 +6,7 @@ import smtplib
 import statistics
 from dataclasses import dataclass
 from itertools import product
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.mime.text import MIMEText
 from typing import Optional
 import requests
@@ -948,6 +948,121 @@ def dispatch_user_alerts(user_settings: dict, user_alerts: list[str]):
             print(f"[Error] Failed to send Telegram to {telegram_chat_id}: {type(e).__name__}: {e}")
 
 
+POPULAR_BENCHMARK_ROUTES: list[tuple[str, str]] = [
+    ("YYZ", "NRT"),  # Toronto -> Tokyo
+    ("YYZ", "LHR"),  # Toronto -> London
+    ("YYZ", "CDG"),  # Toronto -> Paris
+    ("YYZ", "BCN"),  # Toronto -> Barcelona
+    ("YYZ", "FCO"),  # Toronto -> Rome
+    ("YYZ", "ICN"),  # Toronto -> Seoul
+    ("YVR", "NRT"),  # Vancouver -> Tokyo
+    ("YVR", "LHR"),  # Vancouver -> London
+    ("YUL", "CDG"),  # Montreal -> Paris
+    ("JFK", "LHR"),  # New York -> London
+    ("JFK", "NRT"),  # New York -> Tokyo
+    ("LAX", "NRT"),  # Los Angeles -> Tokyo
+]
+
+
+def _parse_travelpayouts_offers(data: dict) -> list[dict]:
+    """Parse Travelpayouts /aviasales/v3/prices_for_dates response into sorted best_dates."""
+    items = data.get("data") if isinstance(data, dict) else None
+    if not isinstance(items, list):
+        return []
+    offers = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        price = item.get("price")
+        dep = str(item.get("departure_at") or "")[:10]
+        ret = str(item.get("return_at") or "")[:10]
+        if isinstance(price, (int, float)) and price > 0 and len(dep) == 10:
+            offers.append({
+                "depart": dep,
+                "return": ret if len(ret) == 10 else None,
+                "price": float(price),
+                "airline": str(item.get("airline") or ""),
+                "transfers": int(item.get("transfers") or 0),
+                "low_price": False,
+            })
+    offers.sort(key=lambda x: x["price"])
+    if offers:
+        offers[0]["low_price"] = True
+    return offers[:5]
+
+
+def seed_popular_routes_via_travelpayouts(client: SupabaseRestClient, currency: str = "CAD"):
+    """Seed popular global routes daily into anonymous price_history using Travelpayouts free API (0 SerpApi credits)."""
+    token = (os.environ.get("TRAVELPAYOUTS_API_TOKEN") or "").strip()
+    if not token:
+        return
+
+    now = datetime.now(timezone.utc)
+    # Target a rolling 2-month-ahead calendar month so benchmark dates stay in the future
+    target_dt = now + timedelta(days=60)
+    ym = target_dt.strftime("%Y-%m")
+    win_start = f"{ym}-01"
+    # Last day of that month
+    next_month = (target_dt.replace(day=28) + timedelta(days=4)).replace(day=1)
+    win_end = (next_month - timedelta(days=1)).strftime("%Y-%m-%d")
+    curr = str(currency or "CAD").upper()
+
+    recent_keys: set[str] = set()
+    cutoff_iso = (now - timedelta(hours=20)).isoformat()
+    try:
+        recent_rows = client.select(
+            "price_history",
+            {"select": "route_key,checked_at", "checked_at": f"gte.{cutoff_iso}"},
+        )
+        recent_keys = {str(r.get("route_key") or "") for r in recent_rows}
+    except Exception as e:
+        print(f"[Warn] Could not check recent benchmark history: {e}")
+
+    seeded = 0
+    for orig, dest in POPULAR_BENCHMARK_ROUTES:
+        route_key = f"RANGE|{orig}|{dest}|{win_start}..{win_end}|10D|{curr}"
+        if route_key in recent_keys:
+            continue
+        try:
+            resp = requests.get(
+                "https://api.travelpayouts.com/aviasales/v3/prices_for_dates",
+                params={
+                    "origin": orig,
+                    "destination": dest,
+                    "departure_at": ym,
+                    "currency": curr.lower(),
+                    "sorting": "price",
+                    "direct": "false",
+                    "one_way": "false",
+                    "limit": 5,
+                    "token": token,
+                },
+                timeout=20,
+            )
+            resp.raise_for_status()
+            offers = _parse_travelpayouts_offers(resp.json())
+            if not offers:
+                continue
+            lowest = offers[0]["price"]
+            client.insert("price_history", {
+                "route_key": route_key,
+                "price": lowest,
+                "details": {
+                    "source": "travelpayouts",
+                    "best_dates": [
+                        {"depart": o["depart"], "return": o["return"], "price": o["price"], "low_price": o["low_price"]}
+                        for o in offers[:3]
+                    ],
+                },
+            })
+            seeded += 1
+        except Exception as e:
+            print(f"[Warn] Travelpayouts seed failed for {orig}->{dest}: {type(e).__name__}: {e}")
+
+    if seeded:
+        print(f"[Info] Seeded {seeded} popular benchmark route(s) via Travelpayouts free API.")
+
+
 def run_supabase_mode(supabase_url: str, service_role_key: str):
     client = SupabaseRestClient(supabase_url, service_role_key)
     settings_rows = client.select("user_settings", {"select": "*"})
@@ -1032,6 +1147,8 @@ def run_supabase_mode(supabase_url: str, service_role_key: str):
             dispatch_user_alerts(settings_by_user[user_id], user_alerts)
     else:
         print("Checked all Supabase routes. No deals triggered.")
+
+    seed_popular_routes_via_travelpayouts(client, currency="CAD")
 
 
 def run_local_mode():

@@ -126,6 +126,21 @@ def test_estimate_checked_bag_fees():
     assert est_mc is not None and est_mc["total_fee"] == 100 and est_mc["leg_bags"] == [0, 1]
 
 
+def test_parse_travelpayouts_offers():
+    sample = {
+        "success": True,
+        "data": [
+            {"price": 1150, "departure_at": "2027-02-10T08:00:00Z", "return_at": "2027-02-20T14:00:00Z", "airline": "AC", "transfers": 0},
+            {"price": 940, "departure_at": "2027-02-04T09:00:00Z", "return_at": "2027-02-14T16:00:00Z", "airline": "JL", "transfers": 1},
+        ],
+    }
+    offers = tracker._parse_travelpayouts_offers(sample)
+    assert len(offers) == 2
+    assert offers[0]["price"] == 940.0 and offers[0]["low_price"] is True
+    assert offers[0]["depart"] == "2027-02-04" and offers[0]["return"] == "2027-02-14"
+    assert len(tracker.POPULAR_BENCHMARK_ROUTES) >= 10
+
+
 def test_legacy_history_upgrade():
     with tempfile.TemporaryDirectory() as tmp:
         hist_path = os.path.join(tmp, "history.csv")
