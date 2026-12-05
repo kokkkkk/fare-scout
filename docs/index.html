@@ -966,6 +966,35 @@
       return pairs;
     }
 
+    function fallbackCandidateKeysForFilterChange(routeKey) {
+      const key = String(routeKey || "");
+      const m = key.match(/^(.*?)(\|S[0-2])?(\|B[12])?$/);
+      if (!m) return [];
+      const base = m[1];
+      const sPart = m[2] || "";
+      const bPart = m[3] || "";
+      if (!sPart && !bPart) return [];
+      const out = [];
+      if (sPart && bPart) {
+        out.push(`${base}${sPart}`);
+        out.push(`${base}${bPart}`);
+      }
+      out.push(base);
+      return out.filter(k => k && k !== key);
+    }
+
+    function resolvePriceHistoryEntry(routeKey, historyMap = priceHistory) {
+      if (historyMap[routeKey] && historyMap[routeKey].prices && historyMap[routeKey].prices.length > 0) {
+        return { entry: historyMap[routeKey], isBaselineFallback: false, matchedKey: routeKey };
+      }
+      for (const candidate of fallbackCandidateKeysForFilterChange(routeKey)) {
+        if (historyMap[candidate] && historyMap[candidate].prices && historyMap[candidate].prices.length > 0) {
+          return { entry: historyMap[candidate], isBaselineFallback: true, matchedKey: candidate };
+        }
+      }
+      return { entry: null, isBaselineFallback: false, matchedKey: routeKey };
+    }
+
     function formatSeriesTarget(entry, currency, minPoints, discountPct, manualTarget) {
       const prices = entry.prices;
       const n = prices.length;
@@ -998,13 +1027,17 @@
 
       const seriesList = expandedSeriesKeys(route, currency);
       const matched = seriesList
-        .map(({ key, label }) => ({ label, entry: priceHistory[key] }))
+        .map(({ key, label }) => {
+          const resolved = resolvePriceHistoryEntry(key);
+          return { label, entry: resolved.entry, isBaselineFallback: resolved.isBaselineFallback };
+        })
         .filter(item => item.entry && item.entry.prices.length > 0);
 
       if (matched.length > 0) {
-        return matched.map(({ label, entry }) => {
+        return matched.map(({ label, entry, isBaselineFallback }) => {
           const prefix = label ? `${escapeHtml(label)}: ` : "";
-          return prefix + formatSeriesTarget(entry, currency, minPoints, discountPct, manualTarget);
+          const suffix = isBaselineFallback ? " <em>(previous baseline until next check)</em>" : "";
+          return prefix + formatSeriesTarget(entry, currency, minPoints, discountPct, manualTarget) + suffix;
         }).join("<br/>");
       }
 
@@ -1428,7 +1461,7 @@
         pillBar.setAttribute("role", "tablist");
         const pillsHtml = routes.map((r, rIdx) => {
           const sList = expandedSeriesKeys(r, currency);
-          const firstEntry = sList.length ? priceHistory[sList[0].key] : null;
+          const firstEntry = sList.length ? resolvePriceHistoryEntry(sList[0].key).entry : null;
           const prices = firstEntry && firstEntry.prices ? firstEntry.prices : [];
           const latest = prices.length ? prices[prices.length - 1] : null;
           const manualTarget = Number(r.fallback_target_price) > 0 ? Number(r.fallback_target_price) : 0;
@@ -1456,7 +1489,9 @@
         const manualTarget = Number(route.fallback_target_price) > 0 ? Number(route.fallback_target_price) : 0;
 
         seriesList.forEach(({ key, label }) => {
-          const entry = priceHistory[key];
+          const resolved = resolvePriceHistoryEntry(key);
+          const entry = resolved.entry;
+          const isBaselineFallback = resolved.isBaselineFallback;
           const card = document.createElement("div");
           card.className = "card";
           const title = label ? `${route.name} (${label})` : route.name;
@@ -1532,6 +1567,10 @@
           const shareSummary = `✈️ ${title} is ${Math.round(latestDisplay)} ${currency} (lowest seen: ${Math.round(lowestDisplay)} ${currency}) — tracked on Fare Scout: https://flyfarescout.com`;
           const dashActionBarHtml = renderTripActionBar(route, gFlightsUrl, aviasalesUrl, shareSummary);
 
+          const baselineNoticeHtml = isBaselineFallback
+            ? `<div class="notice" style="margin-bottom: 12px;">Showing your previous baseline history while waiting for the first check with your updated carry-on/stops filter (next run: 9 AM / 9 PM EST).</div>`
+            : "";
+
           card.innerHTML = `
             <div class="dash-header">
               <div>
@@ -1539,6 +1578,7 @@
                 <div class="dash-sub">${escapeHtml(routeDatesLabel(route))}</div>
               </div>
             </div>
+            ${baselineNoticeHtml}
             <div class="kpi-grid">
               <div class="kpi">
                 <div class="kpi-label">${addOnTotal > 0 ? "Total Trip Cost" : "Latest Price"}</div>
@@ -2304,6 +2344,7 @@
       routes.forEach(r => {
         expandedSeriesKeys(r, currency).forEach(({ key }) => {
           keySet.add(key);
+          fallbackCandidateKeysForFilterChange(key).forEach(k => keySet.add(k));
           similarLikePatternsForKey(key).forEach(p => patternSet.add(p));
         });
       });
