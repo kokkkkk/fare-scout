@@ -3,8 +3,20 @@
   "name": "io.github.kokkkkk/fare-scout",
   "title": "Fare Scout",
   "description": "Track flight drops, flexible dates, multi-city trips, airline bag fees, and train/ferry costs.",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "websiteUrl": "https://flyfarescout.com",
+  "icons": [
+    {
+      "src": "https://flyfarescout.com/favicon.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": ["any"]
+    },
+    {
+      "src": "https://flyfarescout.com/icon-512.png",
+      "mimeType": "image/png",
+      "sizes": ["512x512"]
+    }
+  ],
   "repository": {
     "url": "https://github.com/kokkkkk/fare-scout",
     "source": "github"
