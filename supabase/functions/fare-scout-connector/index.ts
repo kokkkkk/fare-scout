@@ -122,9 +122,18 @@ const MCP_TOOLS = [
           },
         },
         max_stops: { type: "integer", enum: [0, 1, 2], description: "Optional max stops filter: 0 = Nonstop only, 1 = Max 1 stop, 2 = Max 2 stops (omit for any)" },
+        travel_class: { type: "integer", enum: [1, 2, 3, 4], description: "Cabin class: 1 = Economy (default), 2 = Premium Economy, 3 = Business, 4 = First" },
+        adults: { type: "integer", minimum: 1, maximum: 9, description: "Number of adult passengers (default 1)" },
+        include_airlines: { type: "string", description: "Optional comma-separated IATA airline codes or alliance (STAR_ALLIANCE, ONEWORLD, SKYTEAM)" },
+        exclude_airlines: { type: "string", description: "Optional comma-separated IATA airline codes to exclude" },
+        max_duration: { type: "integer", minimum: 60, maximum: 3000, description: "Optional max total flight duration in minutes" },
+        outbound_times: { type: "string", description: "Optional departure hour window, e.g. '6,12' (morning) or '6,22' (no red-eyes)" },
+        trip_days_max: { type: "integer", minimum: 1, maximum: 365, description: "Optional max round-trip duration in days for flexible range (e.g. 10-14 days)" },
         carry_on_bags: { type: "integer", enum: [0, 1, 2], description: "Carry-on bags included in Google Flights search (0 = personal item only, 1 = 1 carry-on, 2 = 2 carry-ons)" },
         checked_bags: { type: "integer", enum: [0, 1, 2], description: "Default checked bags for both directions if outbound/return are not specified separately (0-2)" },
         fallback_target_price: { type: "number", description: "Optional manual max price alert threshold in the user's currency; omit to use automatic targets" },
+        booked_price: { type: "number", description: "Optional booked ticket price; when set, alerts only if fare drops below booked price for airline credit" },
+        is_paused: { type: "boolean", description: "Set true to pause tracking and alerts without deleting the route" },
       },
     },
   },
@@ -212,11 +221,20 @@ const MCP_TOOLS = [
           },
         },
         max_stops: { type: ["integer", "null"], enum: [0, 1, 2, null], description: "Updated max stops filter (0 = Nonstop, 1 = Max 1 stop, 2 = Max 2 stops, null = Any)" },
+        travel_class: { type: "integer", enum: [1, 2, 3, 4], description: "Cabin class: 1 = Economy, 2 = Premium Economy, 3 = Business, 4 = First" },
+        adults: { type: "integer", minimum: 1, maximum: 9, description: "Number of adult passengers (1-9)" },
+        include_airlines: { type: ["string", "null"], description: "Comma-separated IATA codes or alliance (STAR_ALLIANCE, ONEWORLD, SKYTEAM), or null to clear" },
+        exclude_airlines: { type: ["string", "null"], description: "Comma-separated IATA codes to exclude, or null to clear" },
+        max_duration: { type: ["integer", "null"], minimum: 60, maximum: 3000, description: "Max flight duration in minutes, or null to clear" },
+        outbound_times: { type: ["string", "null"], description: "Departure hour window e.g. '6,22', or null to clear" },
+        trip_days_max: { type: ["integer", "null"], minimum: 1, maximum: 365, description: "Max trip length in days for flexible range, or null to clear" },
         carry_on_bags: { type: "integer", enum: [0, 1, 2], description: "Updated carry-on bags included in Google Flights search (0-2)" },
         checked_bags: { type: "integer", enum: [0, 1, 2], description: "Updated default checked bags for both directions (0-2)" },
         checked_bags_outbound: { type: ["integer", "null"], enum: [0, 1, 2, null], description: "Optional outbound-only checked bags override (0-2, or null to inherit checked_bags)" },
         checked_bags_return: { type: ["integer", "null"], enum: [0, 1, 2, null], description: "Optional return-only checked bags override (0-2, or null to inherit checked_bags)" },
         fallback_target_price: { type: ["number", "null"], description: "Updated manual max price alert threshold in the user's currency, or null to use automatic targets" },
+        booked_price: { type: ["number", "null"], description: "Booked ticket price for credit-drop tracking, or null to clear" },
+        is_paused: { type: "boolean", description: "Pause or resume tracking for this route" },
       },
     },
   },
@@ -348,6 +366,19 @@ function splitCodes(value: unknown): string[] {
   return raw.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean);
 }
 
+function normalizeAirlineCodes(value: unknown): string {
+  if (!value) return "";
+  const raw = Array.isArray(value) ? value.join(",") : String(value);
+  const tokens: string[] = [];
+  for (const part of raw.split(",")) {
+    const code = part.trim().toUpperCase().replace(/[^A-Z0-9_]/g, "");
+    if (["STAR_ALLIANCE", "ONEWORLD", "SKYTEAM"].includes(code) || (code.length >= 2 && code.length <= 3)) {
+      if (!tokens.includes(code)) tokens.push(code);
+    }
+  }
+  return tokens.sort().join(",");
+}
+
 function expandedSeriesKeys(route: Record<string, unknown>, currency: string): Array<{ key: string; label: string | null }> {
   const curr = String(currency || "CAD").trim().toUpperCase();
   const rawMs = route.max_stops;
@@ -360,7 +391,18 @@ function expandedSeriesKeys(route: Record<string, unknown>, currency: string): A
     rawBags !== null && rawBags !== undefined && rawBags !== "" && [1, 2].includes(Number(rawBags))
       ? `|B${Number(rawBags)}`
       : "";
-  const filterSuffix = `${stopsSuffix}${bagsSuffix}`;
+  const rawClass = Number(route.travel_class);
+  const classSuffix = [2, 3, 4].includes(rawClass) ? `|C${rawClass}` : "";
+  const rawAdults = Number(route.adults);
+  const adultsSuffix = Number.isFinite(rawAdults) && rawAdults >= 2 && rawAdults <= 9 ? `|A${Math.round(rawAdults)}` : "";
+  const incAir = normalizeAirlineCodes(route.include_airlines);
+  const excAir = incAir ? "" : normalizeAirlineCodes(route.exclude_airlines);
+  const airSuffix = incAir ? `|IN=${incAir}` : (excAir ? `|EX=${excAir}` : "");
+  const rawDur = Number(route.max_duration);
+  const durSuffix = Number.isFinite(rawDur) && rawDur >= 60 && rawDur <= 3000 ? `|D${Math.round(rawDur)}` : "";
+  const rawTime = String(route.outbound_times ?? "").trim();
+  const timeSuffix = /^\d{1,2},\d{1,2}$/.test(rawTime) ? `|T${rawTime}` : "";
+  const filterSuffix = `${stopsSuffix}${bagsSuffix}${classSuffix}${adultsSuffix}${airSuffix}${durSuffix}${timeSuffix}`;
   const legs = route.legs as Array<Record<string, unknown>> | null | undefined;
   if (Array.isArray(legs) && legs.length > 0) {
     const parts = legs.map((leg) => {
@@ -385,7 +427,11 @@ function expandedSeriesKeys(route: Record<string, unknown>, currency: string): A
     for (const d of destinations) {
       if (departEnd) {
         const td = Number(route.trip_days);
-        const lenPart = Number.isFinite(td) && td > 0 ? `${Math.round(td)}D` : "ONEWAY";
+        const tdMax = Number(route.trip_days_max);
+        let lenPart = "ONEWAY";
+        if (Number.isFinite(td) && td > 0) {
+          lenPart = Number.isFinite(tdMax) && tdMax > td ? `${Math.round(td)}-${Math.round(tdMax)}D` : `${Math.round(td)}D`;
+        }
         out.push({ key: `RANGE|${o}|${d}|${depart}..${departEnd}|${lenPart}|${curr}${filterSuffix}`, label: multiPair ? `${o}-${d}` : null });
       } else {
         out.push({ key: `SIMPLE|${o}|${d}|${depart}|${ret}|${curr}${filterSuffix}`, label: multiPair ? `${o}-${d}` : null });
@@ -634,9 +680,18 @@ async function createRouteForUser(userSettings: Record<string, unknown>, body: R
     legs: isMulti ? body.legs : null,
     extra_legs: Array.isArray(body.extra_legs) && body.extra_legs.length ? body.extra_legs : null,
     max_stops: maxStops,
+    travel_class: [1, 2, 3, 4].includes(Number(body.travel_class)) ? Number(body.travel_class) : 1,
+    adults: Number(body.adults) >= 1 && Number(body.adults) <= 9 ? Math.round(Number(body.adults)) : 1,
+    include_airlines: normalizeAirlineCodes(body.include_airlines) || null,
+    exclude_airlines: normalizeAirlineCodes(body.include_airlines) ? null : (normalizeAirlineCodes(body.exclude_airlines) || null),
+    max_duration: Number(body.max_duration) >= 60 && Number(body.max_duration) <= 3000 ? Math.round(Number(body.max_duration)) : null,
+    outbound_times: /^\d{1,2},\d{1,2}$/.test(String(body.outbound_times ?? "").trim()) ? String(body.outbound_times).trim() : null,
+    trip_days_max: isRange && Number(body.trip_days_max) > Number(body.trip_days || 0) ? Math.round(Number(body.trip_days_max)) : null,
     carry_on_bags: carryOnBags,
     checked_bags: checkedBags,
     fallback_target_price: Number(body.fallback_target_price) > 0 ? Number(body.fallback_target_price) : null,
+    booked_price: Number(body.booked_price) > 0 ? Number(body.booked_price) : null,
+    is_paused: Boolean(body.is_paused),
     updated_at: new Date().toISOString(),
   };
 
@@ -732,6 +787,33 @@ async function updateRouteForUser(userSettings: Record<string, unknown>, body: R
     patch.fallback_target_price = body.fallback_target_price === null
       ? null
       : (Number(body.fallback_target_price) > 0 ? Number(body.fallback_target_price) : null);
+  }
+  if (body.travel_class !== undefined) {
+    patch.travel_class = [1, 2, 3, 4].includes(Number(body.travel_class)) ? Number(body.travel_class) : 1;
+  }
+  if (body.adults !== undefined) {
+    patch.adults = Number(body.adults) >= 1 && Number(body.adults) <= 9 ? Math.round(Number(body.adults)) : 1;
+  }
+  if (body.include_airlines !== undefined) {
+    patch.include_airlines = body.include_airlines === null ? null : (normalizeAirlineCodes(body.include_airlines) || null);
+  }
+  if (body.exclude_airlines !== undefined) {
+    patch.exclude_airlines = body.exclude_airlines === null ? null : (normalizeAirlineCodes(body.exclude_airlines) || null);
+  }
+  if (body.max_duration !== undefined) {
+    patch.max_duration = body.max_duration === null ? null : (Number(body.max_duration) >= 60 && Number(body.max_duration) <= 3000 ? Math.round(Number(body.max_duration)) : null);
+  }
+  if (body.outbound_times !== undefined) {
+    patch.outbound_times = body.outbound_times === null ? null : (/^\d{1,2},\d{1,2}$/.test(String(body.outbound_times).trim()) ? String(body.outbound_times).trim() : null);
+  }
+  if (body.trip_days_max !== undefined) {
+    patch.trip_days_max = body.trip_days_max === null ? null : (Number(body.trip_days_max) > 0 ? Math.round(Number(body.trip_days_max)) : null);
+  }
+  if (body.booked_price !== undefined) {
+    patch.booked_price = body.booked_price === null ? null : (Number(body.booked_price) > 0 ? Number(body.booked_price) : null);
+  }
+  if (body.is_paused !== undefined) {
+    patch.is_paused = Boolean(body.is_paused);
   }
 
   if (Object.keys(patch).length === 0) {
