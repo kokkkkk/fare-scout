@@ -539,16 +539,79 @@
     let activeTab = "dashboard";
     let dashboardCharts = [];
     let hasUnsavedChanges = false;
+    let savedStateSnapshot = null;
     let userHomeAirport = "";
     let instantCheckQuota = null;
 
+    function normalizeRouteForSnapshot(r) {
+      const isMulti = Array.isArray(r.legs) && r.legs.length > 0;
+      return {
+        id: r.id || null,
+        name: String(r.name || "").trim(),
+        origin: isMulti ? "" : splitCodes(r.origin || r.origins).join(","),
+        destination: isMulti ? "" : splitCodes(r.destination || r.destinations).join(","),
+        depart_date: isMulti ? "" : String(r.depart_date || "").trim(),
+        depart_date_end: isMulti ? "" : String(r.depart_date_end || "").trim(),
+        trip_days: isMulti ? null : (Number(r.trip_days) > 0 ? Math.round(Number(r.trip_days)) : null),
+        trip_days_max: isMulti ? null : (Number(r.trip_days_max) > 0 ? Math.round(Number(r.trip_days_max)) : null),
+        return_date: isMulti ? "" : String(r.return_date || "").trim(),
+        legs: isMulti
+          ? r.legs.map(l => ({
+              origin: splitCodes(l.origin).join(","),
+              destination: splitCodes(l.destination).join(","),
+              depart_date: String(l.depart_date || "").trim(),
+              checked_bags: Number(l.checked_bags || 0),
+            }))
+          : [],
+        extra_legs: (Array.isArray(r.extra_legs) ? r.extra_legs : []).map(ex => ({
+          mode: String(ex.mode || "train").toLowerCase(),
+          round_trip: ex.round_trip !== false,
+          from: String(ex.from || "").trim(),
+          to: String(ex.to || "").trim(),
+          price: Number(ex.price) > 0 ? Number(ex.price) : null,
+          url: String(ex.url || "").trim(),
+        })),
+        max_stops: (r.max_stops !== null && r.max_stops !== undefined && r.max_stops !== "") ? Number(r.max_stops) : null,
+        travel_class: Number(r.travel_class || 1),
+        adults: Number(r.adults || 1),
+        include_airlines: normalizeAirlineCodes(r.include_airlines),
+        exclude_airlines: normalizeAirlineCodes(r.exclude_airlines),
+        max_duration: Number(r.max_duration) >= 60 ? Math.round(Number(r.max_duration)) : null,
+        outbound_times: String(r.outbound_times || "").trim(),
+        carry_on_bags: Number(r.carry_on_bags || 0),
+        checked_bags_outbound: Number(r.checked_bags_outbound ?? r.checked_bags ?? 0),
+        checked_bags_return: Number(r.checked_bags_return ?? r.checked_bags ?? 0),
+        fallback_target_price: Number(r.fallback_target_price) > 0 ? Number(r.fallback_target_price) : null,
+        booked_price: Number(r.booked_price) > 0 ? Number(r.booked_price) : null,
+        is_paused: Boolean(r.is_paused),
+      };
+    }
+
+    function serializeCurrentState() {
+      const val = (id) => {
+        const el = document.getElementById(id);
+        return el ? String(el.value || "").trim() : "";
+      };
+      return JSON.stringify({
+        alert_email: val("alertEmail"),
+        currency: val("currency") || "CAD",
+        home_airport: val("homeAirport").toUpperCase(),
+        alert_sensitivity: val("alertSensitivity") || "10",
+        telegram_chat_id: val("telegramChatId"),
+        routes: routes.map(normalizeRouteForSnapshot),
+      });
+    }
+
     function markDirty() {
-      hasUnsavedChanges = true;
+      hasUnsavedChanges = savedStateSnapshot !== null
+        ? serializeCurrentState() !== savedStateSnapshot
+        : true;
       const bar = document.getElementById("unsavedBar");
-      if (bar) bar.classList.remove("hidden");
+      if (bar) bar.classList.toggle("hidden", !hasUnsavedChanges);
     }
 
     function clearDirty() {
+      savedStateSnapshot = serializeCurrentState();
       hasUnsavedChanges = false;
       const bar = document.getElementById("unsavedBar");
       if (bar) bar.classList.add("hidden");
@@ -573,6 +636,14 @@
         if (hasUnsavedChanges) {
           e.preventDefault();
           e.returnValue = "";
+        }
+      });
+    }
+    if (typeof document !== "undefined" && document.addEventListener) {
+      document.addEventListener("click", (e) => {
+        if (e.target && e.target.closest && e.target.closest(".airport-picker")) return;
+        if (document.querySelectorAll) {
+          document.querySelectorAll(".airport-results").forEach(el => { el.innerHTML = ""; });
         }
       });
     }
@@ -1148,6 +1219,215 @@
     function splitCodes(value) {
       const raw = Array.isArray(value) ? value.join(",") : String(value || "");
       return raw.split(",").map(s => s.trim().toUpperCase()).filter(Boolean);
+    }
+
+    const AIRLINE_DIRECTORY = [
+      { code: "STAR_ALLIANCE", name: "Star Alliance", alliance: "Alliance", isAlliance: true },
+      { code: "ONEWORLD", name: "oneworld", alliance: "Alliance", isAlliance: true },
+      { code: "SKYTEAM", name: "SkyTeam", alliance: "Alliance", isAlliance: true },
+      { code: "AC", name: "Air Canada", alliance: "Star Alliance" },
+      { code: "WS", name: "WestJet", alliance: "" },
+      { code: "PD", name: "Porter Airlines", alliance: "" },
+      { code: "TS", name: "Air Transat", alliance: "" },
+      { code: "F8", name: "Flair Airlines", alliance: "Low-cost" },
+      { code: "MO", name: "Calm Air", alliance: "Regional" },
+      { code: "UA", name: "United Airlines", alliance: "Star Alliance" },
+      { code: "DL", name: "Delta Air Lines", alliance: "SkyTeam" },
+      { code: "AA", name: "American Airlines", alliance: "oneworld" },
+      { code: "AS", name: "Alaska Airlines", alliance: "oneworld" },
+      { code: "B6", name: "JetBlue", alliance: "" },
+      { code: "WN", name: "Southwest Airlines", alliance: "Low-cost" },
+      { code: "NK", name: "Spirit Airlines", alliance: "Low-cost" },
+      { code: "F9", name: "Frontier Airlines", alliance: "Low-cost" },
+      { code: "HA", name: "Hawaiian Airlines", alliance: "" },
+      { code: "BA", name: "British Airways", alliance: "oneworld" },
+      { code: "VS", name: "Virgin Atlantic", alliance: "SkyTeam" },
+      { code: "LH", name: "Lufthansa", alliance: "Star Alliance" },
+      { code: "LX", name: "SWISS", alliance: "Star Alliance" },
+      { code: "OS", name: "Austrian Airlines", alliance: "Star Alliance" },
+      { code: "SN", name: "Brussels Airlines", alliance: "Star Alliance" },
+      { code: "AF", name: "Air France", alliance: "SkyTeam" },
+      { code: "KL", name: "KLM", alliance: "SkyTeam" },
+      { code: "IB", name: "Iberia", alliance: "oneworld" },
+      { code: "TP", name: "TAP Air Portugal", alliance: "Star Alliance" },
+      { code: "TK", name: "Turkish Airlines", alliance: "Star Alliance" },
+      { code: "LO", name: "LOT Polish Airlines", alliance: "Star Alliance" },
+      { code: "AZ", name: "ITA Airways", alliance: "SkyTeam" },
+      { code: "SK", name: "SAS Scandinavian", alliance: "SkyTeam" },
+      { code: "AY", name: "Finnair", alliance: "oneworld" },
+      { code: "EI", name: "Aer Lingus", alliance: "" },
+      { code: "FI", name: "Icelandair", alliance: "" },
+      { code: "A3", name: "Aegean Airlines", alliance: "Star Alliance" },
+      { code: "FR", name: "Ryanair", alliance: "Low-cost" },
+      { code: "U2", name: "easyJet", alliance: "Low-cost" },
+      { code: "W6", name: "Wizz Air", alliance: "Low-cost" },
+      { code: "VY", name: "Vueling", alliance: "Low-cost" },
+      { code: "NH", name: "ANA (All Nippon Airways)", alliance: "Star Alliance" },
+      { code: "JL", name: "Japan Airlines (JAL)", alliance: "oneworld" },
+      { code: "KE", name: "Korean Air", alliance: "SkyTeam" },
+      { code: "OZ", name: "Asiana Airlines", alliance: "Star Alliance" },
+      { code: "CX", name: "Cathay Pacific", alliance: "oneworld" },
+      { code: "BR", name: "EVA Air", alliance: "Star Alliance" },
+      { code: "CI", name: "China Airlines", alliance: "SkyTeam" },
+      { code: "JX", name: "STARLUX Airlines", alliance: "" },
+      { code: "SQ", name: "Singapore Airlines", alliance: "Star Alliance" },
+      { code: "TG", name: "Thai Airways", alliance: "Star Alliance" },
+      { code: "MH", name: "Malaysia Airlines", alliance: "oneworld" },
+      { code: "PR", name: "Philippine Airlines", alliance: "" },
+      { code: "VN", name: "Vietnam Airlines", alliance: "SkyTeam" },
+      { code: "QF", name: "Qantas", alliance: "oneworld" },
+      { code: "NZ", name: "Air New Zealand", alliance: "Star Alliance" },
+      { code: "EK", name: "Emirates", alliance: "" },
+      { code: "QR", name: "Qatar Airways", alliance: "oneworld" },
+      { code: "EY", name: "Etihad Airways", alliance: "" },
+      { code: "SV", name: "Saudia", alliance: "SkyTeam" },
+      { code: "RJ", name: "Royal Jordanian", alliance: "oneworld" },
+      { code: "MS", name: "EgyptAir", alliance: "Star Alliance" },
+      { code: "ET", name: "Ethiopian Airlines", alliance: "Star Alliance" },
+      { code: "LA", name: "LATAM Airlines", alliance: "" },
+      { code: "AV", name: "Avianca", alliance: "Star Alliance" },
+      { code: "CM", name: "Copa Airlines", alliance: "Star Alliance" },
+      { code: "AM", name: "Aeromexico", alliance: "SkyTeam" },
+      { code: "AI", name: "Air India", alliance: "Star Alliance" },
+      { code: "6E", name: "IndiGo", alliance: "Low-cost" },
+      { code: "ZG", name: "ZIPAIR", alliance: "Low-cost" },
+    ];
+
+    function friendlyAirlineLabel(code) {
+      const upper = String(code || "").trim().toUpperCase();
+      const hit = AIRLINE_DIRECTORY.find(a => a.code === upper);
+      return hit ? (hit.isAlliance ? hit.name : `${hit.name} (${hit.code})`) : upper;
+    }
+
+    function airlineField(routeIdx, field, label, value, allowAlliances = false) {
+      const id = `airline-${routeIdx}-${field}`;
+      const selected = normalizeAirlineCodes(value).split(",").filter(Boolean);
+      const placeholder = allowAlliances
+        ? "Type airline or alliance (e.g. Air Canada, Star Alliance)"
+        : "Type airline to avoid (e.g. Flair, Spirit, Ryanair)";
+      return `<div class="airport-picker">
+        <label for="${id}">${label}</label>
+        <input id="${id}" type="search" autocomplete="off"
+          placeholder="${placeholder}"
+          oninput="searchAirlines(${routeIdx}, '${field}', ${allowAlliances})"
+          onfocus="searchAirlines(${routeIdx}, '${field}', ${allowAlliances})"
+          onkeydown="handleAirlineKeydown(event, ${routeIdx}, '${field}', ${allowAlliances})" />
+        <div class="airport-results" id="${id}-results" role="listbox"></div>
+        <div class="selected-airports" id="${id}-selected">
+          ${selected.map(code => `<span class="airport-chip">${escapeHtml(friendlyAirlineLabel(code))}<button type="button" aria-label="Remove ${escapeHtml(code)}" onclick="removeAirline(${routeIdx}, '${field}', '${escapeHtml(code)}')">x</button></span>`).join("")}
+        </div>
+      </div>`;
+    }
+
+    function searchAirlines(routeIdx, field, allowAlliances = false) {
+      const id = `airline-${routeIdx}-${field}`;
+      const input = document.getElementById(id);
+      const results = document.getElementById(`${id}-results`);
+      if (!input || !results) return;
+      const query = normalizeSearch(input.value);
+      if (!query) {
+        if (!allowAlliances) { results.innerHTML = ""; return; }
+        const quick = AIRLINE_DIRECTORY.filter(a => a.isAlliance);
+        const cur = normalizeAirlineCodes(routes[routeIdx] && routes[routeIdx][field]).split(",").filter(Boolean);
+        results.innerHTML = quick.map(a => `
+          <button type="button" class="airport-result" role="option" ${cur.includes(a.code) ? "disabled" : ""}
+            onclick="selectAirline(${routeIdx}, '${field}', '${escapeHtml(a.code)}')">
+            ${escapeHtml(a.name)}
+            <small>Alliance</small>
+          </button>`).join("");
+        return;
+      }
+
+      const terms = query.split(" ");
+      const cur = normalizeAirlineCodes(routes[routeIdx] && routes[routeIdx][field]).split(",").filter(Boolean);
+      const matches = AIRLINE_DIRECTORY.filter(a => {
+        if (!allowAlliances && a.isAlliance) return false;
+        const searchable = normalizeSearch(`${a.name} ${a.code} ${a.alliance || ""}`);
+        return terms.every(t => searchable.includes(t));
+      }).sort((a, b) => {
+        const aExact = normalizeSearch(a.code) === query ? 0 : (normalizeSearch(a.name).startsWith(query) ? 1 : 2);
+        const bExact = normalizeSearch(b.code) === query ? 0 : (normalizeSearch(b.name).startsWith(query) ? 1 : 2);
+        return aExact - bExact || a.name.localeCompare(b.name);
+      });
+
+      const rawCode = input.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+      if (!matches.length) {
+        if (rawCode.length === 2 && !cur.includes(rawCode)) {
+          results.innerHTML = `<button type="button" class="airport-result" role="option" onclick="selectAirline(${routeIdx}, '${field}', '${escapeHtml(rawCode)}')">
+            Use IATA code: <strong>${escapeHtml(rawCode)}</strong>
+            <small>Custom 2-letter airline code</small>
+          </button>`;
+        } else {
+          results.innerHTML = "<div class='airport-result'>No matching airlines found. You can also type a 2-letter IATA code (e.g. AC).</div>";
+        }
+        return;
+      }
+
+      results.innerHTML = matches.slice(0, 12).map(a => `
+        <button type="button" class="airport-result" role="option" ${cur.includes(a.code) ? "disabled" : ""}
+          onclick="selectAirline(${routeIdx}, '${field}', '${escapeHtml(a.code)}')">
+          ${escapeHtml(a.name)}${a.isAlliance ? "" : ` (${escapeHtml(a.code)})`}
+          ${a.alliance ? `<small>${escapeHtml(a.alliance)}</small>` : ""}
+        </button>`).join("");
+    }
+
+    function handleAirlineKeydown(event, routeIdx, field, allowAlliances) {
+      const id = `airline-${routeIdx}-${field}`;
+      if (event.key === "Escape") {
+        const res = document.getElementById(`${id}-results`);
+        if (res) res.innerHTML = "";
+        return;
+      }
+      if (event.key === "Enter") {
+        event.preventDefault();
+        const input = document.getElementById(id);
+        const raw = (input ? input.value : "").trim().toUpperCase().replace(/[^A-Z0-9_]/g, "");
+        if ((allowAlliances && ["STAR_ALLIANCE", "ONEWORLD", "SKYTEAM"].includes(raw)) || raw.length === 2) {
+          selectAirline(routeIdx, field, raw);
+        }
+      }
+    }
+
+    function selectAirline(routeIdx, field, code) {
+      const r = routes[routeIdx];
+      if (!r) return;
+      const selected = normalizeAirlineCodes(r[field]).split(",").filter(Boolean);
+      if (!selected.includes(code)) selected.push(code);
+      r[field] = selected.join(",");
+      if (field === "include_airlines" && r[field]) r.exclude_airlines = "";
+      if (field === "exclude_airlines" && r[field]) r.include_airlines = "";
+      const id = `airline-${routeIdx}-${field}`;
+      const selEl = document.getElementById(`${id}-selected`);
+      if (selEl) {
+        selEl.innerHTML = selected.map(c =>
+          `<span class="airport-chip">${escapeHtml(friendlyAirlineLabel(c))}<button type="button" aria-label="Remove ${escapeHtml(c)}" onclick="removeAirline(${routeIdx}, '${field}', '${escapeHtml(c)}')">x</button></span>`
+        ).join("");
+      }
+      const otherField = field === "include_airlines" ? "exclude_airlines" : "include_airlines";
+      const otherSelEl = document.getElementById(`airline-${routeIdx}-${otherField}-selected`);
+      if (otherSelEl && !r[otherField]) otherSelEl.innerHTML = "";
+      const resEl = document.getElementById(`${id}-results`);
+      if (resEl) resEl.innerHTML = "";
+      const inp = document.getElementById(id);
+      if (inp) { inp.value = ""; inp.focus(); }
+      markDirty();
+      refreshRouteHint(routeIdx);
+    }
+
+    function removeAirline(routeIdx, field, code) {
+      const r = routes[routeIdx];
+      if (!r) return;
+      const selected = normalizeAirlineCodes(r[field]).split(",").filter(c => c && c !== code);
+      r[field] = selected.join(",");
+      const id = `airline-${routeIdx}-${field}`;
+      const selEl = document.getElementById(`${id}-selected`);
+      if (selEl) {
+        selEl.innerHTML = selected.map(c =>
+          `<span class="airport-chip">${escapeHtml(friendlyAirlineLabel(c))}<button type="button" aria-label="Remove ${escapeHtml(c)}" onclick="removeAirline(${routeIdx}, '${field}', '${escapeHtml(c)}')">x</button></span>`
+        ).join("");
+      }
+      markDirty();
+      refreshRouteHint(routeIdx);
     }
 
     function normalizeAirlineCodes(value) {
@@ -2601,8 +2881,6 @@
         const filterSummaryHtml = filterPills.length
           ? `<span class="drawer-pills">${filterPills.map(p => `<span class="drawer-pill ${p.cls}">${escapeHtml(p.text)}</span>`).join("")}</span>`
           : `<span style="font-size:0.75rem;color:var(--muted);font-weight:400;">Economy · 1 adult · Any airline</span>`;
-        const curIncAir = normalizeAirlineCodes(r.include_airlines);
-        const isAlliancePreset = ["STAR_ALLIANCE", "ONEWORLD", "SKYTEAM"].includes(curIncAir);
         const advancedDrawerHtml = `
           <details class="drawer">
             <summary>
@@ -2635,24 +2913,8 @@
                     <option value="2" ${Number(r.max_stops) === 2 ? "selected" : ""}>Max 2 stops</option>
                   </select>
                 </div>
-                <div>
-                  <label>Alliance / Include Airlines</label>
-                  <select onchange="if(this.value!=='__custom__'){ routes[${idx}].include_airlines = this.value; if(this.value) routes[${idx}].exclude_airlines = ''; markDirty(); renderRoutes(); }">
-                    <option value="" ${!curIncAir ? "selected" : ""}>Any airline</option>
-                    <option value="STAR_ALLIANCE" ${curIncAir === "STAR_ALLIANCE" ? "selected" : ""}>Star Alliance</option>
-                    <option value="ONEWORLD" ${curIncAir === "ONEWORLD" ? "selected" : ""}>oneworld</option>
-                    <option value="SKYTEAM" ${curIncAir === "SKYTEAM" ? "selected" : ""}>SkyTeam</option>
-                    ${curIncAir && !isAlliancePreset ? `<option value="__custom__" selected>Custom (${escapeHtml(curIncAir)})</option>` : ""}
-                  </select>
-                </div>
-                <div>
-                  <label>Custom Include Airlines (IATA)</label>
-                  <input value="${escapeHtml(r.include_airlines || "")}" placeholder="e.g. AC,LH,NH" oninput="routes[${idx}].include_airlines = this.value.toUpperCase(); markDirty(); refreshRouteHint(${idx})" />
-                </div>
-                <div>
-                  <label>Exclude Airlines (IATA)</label>
-                  <input value="${escapeHtml(r.exclude_airlines || "")}" placeholder="e.g. F8,NK,FR" oninput="routes[${idx}].exclude_airlines = this.value.toUpperCase(); markDirty(); refreshRouteHint(${idx})" />
-                </div>
+                ${airlineField(idx, "include_airlines", "Include Airlines / Alliance", r.include_airlines, true)}
+                ${airlineField(idx, "exclude_airlines", "Exclude Airlines", r.exclude_airlines, false)}
                 <div>
                   <label>Max Flight Duration (hours)</label>
                   <input type="number" min="1" max="50" value="${escapeHtml(maxDurHours)}" placeholder="Any" oninput="routes[${idx}].max_duration = this.value.trim() ? Math.round(Number(this.value) * 60) : null; markDirty(); refreshRouteHint(${idx})" />
@@ -2795,6 +3057,7 @@
         if (diff >= 1 && diff <= 365) route.trip_days = diff;
       }
       delete route.return_date;
+      markDirty();
       renderRoutes();
     }
 
@@ -2803,6 +3066,8 @@
       delete route._dateRangeMode;
       delete route.depart_date_end;
       delete route.trip_days;
+      delete route.trip_days_max;
+      markDirty();
       renderRoutes();
     }
 
@@ -2811,6 +3076,7 @@
       delete route._dateRangeMode;
       delete route.depart_date_end;
       delete route.trip_days;
+      delete route.trip_days_max;
       const legs = [{
         origin: route.origin || "",
         destination: route.destination || "",
@@ -2824,6 +3090,7 @@
         });
       }
       route.legs = legs;
+      markDirty();
       renderRoutes();
     }
 
@@ -2834,12 +3101,14 @@
         destination: "",
         depart_date: ""
       });
+      markDirty();
       renderRoutes();
     }
 
     function removeLeg(idx, legIdx) {
       if (routes[idx].legs.length <= 1) return;
       routes[idx].legs.splice(legIdx, 1);
+      markDirty();
       renderRoutes();
     }
 
@@ -2853,6 +3122,7 @@
       if (legs.length > 1) route.return_date = legs[legs.length - 1].depart_date || "";
       else delete route.return_date;
       delete route.legs;
+      markDirty();
       renderRoutes();
     }
 

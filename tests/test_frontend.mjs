@@ -61,7 +61,7 @@ const ctx = vm.createContext({
 
 vm.runInContext(
   scriptCode +
-    `\n;globalThis._exports = { expandedSeriesKeys, fallbackCandidateKeysForFilterChange, resolvePriceHistoryEntry, routeTargetSummary, getSuggestedExtraLegs, corridorOfRouteKey, describeRouteKeySchedule, buildAviasalesAffiliateUrl, buildKlookAffiliateUrl, renderRoutes, renderDashboard, renderCalendarHeatmap, isRouteExpired, routeFilterSummaryPills, parsePublicRouteDraft, setRoutes(r){ routes = r; }, setHistory(h){ priceHistory = h; historyLoaded = true; } };`,
+    `\n;globalThis._exports = { expandedSeriesKeys, fallbackCandidateKeysForFilterChange, resolvePriceHistoryEntry, routeTargetSummary, getSuggestedExtraLegs, corridorOfRouteKey, describeRouteKeySchedule, buildAviasalesAffiliateUrl, buildKlookAffiliateUrl, renderRoutes, renderDashboard, renderCalendarHeatmap, isRouteExpired, routeFilterSummaryPills, parsePublicRouteDraft, markDirty, clearDirty, getDirty: () => hasUnsavedChanges, selectAirline, removeAirline, friendlyAirlineLabel, searchAirlines, setRoutes(r){ routes = r; }, getRoutes: () => routes, setHistory(h){ priceHistory = h; historyLoaded = true; } };`,
   ctx
 );
 
@@ -81,7 +81,15 @@ const {
   isRouteExpired,
   routeFilterSummaryPills,
   parsePublicRouteDraft,
+  markDirty,
+  clearDirty,
+  getDirty,
+  selectAirline,
+  removeAirline,
+  friendlyAirlineLabel,
+  searchAirlines,
   setRoutes,
+  getRoutes,
   setHistory,
 } = ctx._exports;
 
@@ -305,5 +313,32 @@ assert.ok(!html.includes("Gemini / Muse"), "Found leftover 'Gemini / Muse' typo 
 setRoutes([simple, flexRange, multiCity, bizStar, { ...simple, name: "Past", depart_date: "2020-01-01", is_paused: true }]);
 renderRoutes();
 renderDashboard();
+
+// Verify dirty-state clears automatically when modification is reverted
+clearDirty();
+assert.equal(getDirty(), false);
+const r0 = getRoutes()[0];
+const origName = r0.name;
+r0.name = "Modified Temp";
+markDirty();
+assert.equal(getDirty(), true);
+r0.name = origName;
+markDirty();
+assert.equal(getDirty(), false, "Dirty state should clear when reverted back to saved value");
+
+// Verify airline name autocomplete & chip selection
+assert.equal(friendlyAirlineLabel("AC"), "Air Canada (AC)");
+assert.equal(friendlyAirlineLabel("STAR_ALLIANCE"), "Star Alliance");
+elements["airline-0-include_airlines"] = { value: "Air Canada", focus() {} };
+elements["airline-0-include_airlines-results"] = { innerHTML: "" };
+elements["airline-0-include_airlines-selected"] = { innerHTML: "" };
+searchAirlines(0, "include_airlines", true);
+assert.ok(elements["airline-0-include_airlines-results"].innerHTML.includes("Air Canada (AC)"));
+selectAirline(0, "include_airlines", "AC");
+assert.equal(getRoutes()[0].include_airlines, "AC");
+assert.equal(getDirty(), true);
+removeAirline(0, "include_airlines", "AC");
+assert.equal(getRoutes()[0].include_airlines, "");
+assert.equal(getDirty(), false, "Dirty state should clear after removing added airline");
 
 console.log("ALL FRONTEND TESTS PASSED!");
