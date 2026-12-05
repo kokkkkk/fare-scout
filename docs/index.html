@@ -266,6 +266,12 @@
     .unsaved-bar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 45; display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-radius: 14px; background: rgba(11, 19, 36, 0.96); backdrop-filter: blur(12px); border: 1px solid rgba(56, 189, 248, 0.45); box-shadow: 0 14px 36px rgba(2, 6, 23, 0.65); max-width: calc(100vw - 24px); }
     .unsaved-bar span { font-size: 0.84rem; color: var(--text); font-weight: 500; }
     .pending-route-banner { margin-bottom: 14px; padding: 10px 12px; border-radius: 10px; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.35); color: #bae6fd; font-size: 0.83rem; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .miles-box { margin: 14px 0 16px; padding: 12px 14px; border-radius: 12px; background: linear-gradient(135deg, rgba(251, 191, 36, 0.06), rgba(56, 189, 248, 0.06)); border: 1px solid rgba(251, 191, 36, 0.28); }
+    .miles-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; font-size: 0.8rem; font-weight: 700; color: #fde68a; }
+    .miles-list { display: grid; gap: 7px; }
+    .miles-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border-radius: 9px; background: rgba(13, 21, 38, 0.72); border: 1px solid var(--border); font-size: 0.81rem; }
+    .miles-row strong { color: var(--text); }
+    .miles-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .empty-hero { text-align: center; padding: 26px 12px; }
     .empty-hero h3 { margin: 0 0 8px; font-size: 1.15rem; }
     .empty-hero p { margin: 0 auto 18px; max-width: 480px; color: var(--muted); font-size: 0.88rem; line-height: 1.55; }
@@ -443,6 +449,43 @@
               </div>
             </div>
           </details>
+          <details class="drawer" id="pointsWalletDrawer" style="margin-top: 10px;">
+            <summary>
+              <span>🪙 Miles &amp; Points Wallet (optional — Cash vs. Points estimator)</span>
+              <span class="drawer-chevron">▸</span>
+            </summary>
+            <div class="drawer-body">
+              <div class="grid">
+                <div>
+                  <label for="walletAeroplan">Aeroplan (pts)</label>
+                  <input id="walletAeroplan" type="number" min="0" step="1000" placeholder="e.g. 85000" oninput="markDirty()" />
+                </div>
+                <div>
+                  <label for="walletAsiaMiles">Asia Miles (pts)</label>
+                  <input id="walletAsiaMiles" type="number" min="0" step="1000" placeholder="e.g. 60000" oninput="markDirty()" />
+                </div>
+                <div>
+                  <label for="walletAmexMr">Amex MR (pts · 1:1 Aeroplan/Asia Miles)</label>
+                  <input id="walletAmexMr" type="number" min="0" step="1000" placeholder="e.g. 100000" oninput="markDirty()" />
+                </div>
+                <div>
+                  <label for="walletChaseUr">Chase UR (pts · 1:1 Aeroplan)</label>
+                  <input id="walletChaseUr" type="number" min="0" step="1000" placeholder="e.g. 75000" oninput="markDirty()" />
+                </div>
+                <div>
+                  <label for="walletAvios">Avios (optional)</label>
+                  <input id="walletAvios" type="number" min="0" step="1000" placeholder="0" oninput="markDirty()" />
+                </div>
+                <div>
+                  <label for="walletFlyingBlue">Flying Blue (optional)</label>
+                  <input id="walletFlyingBlue" type="number" min="0" step="1000" placeholder="0" oninput="markDirty()" />
+                </div>
+              </div>
+              <div class="price-hint" style="margin-top: 8px;">
+                Enter any balance to see estimated miles needed, <strong>Cash vs. Points value (¢/pt)</strong>, whether your balance covers each tracked trip, and a 1-click live award check link. Leave blank to keep the dashboard minimal.
+              </div>
+            </div>
+          </details>
           <div id="connectorPanel" class="hidden" style="margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border);">
             <div class="route-header" style="margin-bottom: 10px;">
               <strong>AI Agent Connector (Claude &amp; Gemini · OAuth 2.1)</strong>
@@ -587,6 +630,39 @@
       };
     }
 
+    function getPointsWalletFromInputs() {
+      const num = (id) => {
+        const el = document.getElementById(id);
+        const v = el ? Math.floor(Number(el.value)) : 0;
+        return Number.isFinite(v) && v > 0 ? v : 0;
+      };
+      const w = {
+        aeroplan: num("walletAeroplan"),
+        asia_miles: num("walletAsiaMiles"),
+        amex_mr: num("walletAmexMr"),
+        chase_ur: num("walletChaseUr"),
+        avios: num("walletAvios"),
+        flying_blue: num("walletFlyingBlue"),
+      };
+      return w;
+    }
+
+    function setPointsWalletInputs(wallet) {
+      const w = (wallet && typeof wallet === "object") ? wallet : {};
+      const map = {
+        walletAeroplan: w.aeroplan,
+        walletAsiaMiles: w.asia_miles,
+        walletAmexMr: w.amex_mr,
+        walletChaseUr: w.chase_ur,
+        walletAvios: w.avios,
+        walletFlyingBlue: w.flying_blue,
+      };
+      Object.entries(map).forEach(([id, val]) => {
+        const el = document.getElementById(id);
+        if (el) el.value = Number(val) > 0 ? String(Math.floor(Number(val))) : "";
+      });
+    }
+
     function serializeCurrentState() {
       const val = (id) => {
         const el = document.getElementById(id);
@@ -598,6 +674,7 @@
         home_airport: val("homeAirport").toUpperCase(),
         alert_sensitivity: val("alertSensitivity") || "10",
         telegram_chat_id: val("telegramChatId"),
+        points_wallet: getPointsWalletFromInputs(),
         routes: routes.map(normalizeRouteForSnapshot),
       });
     }
@@ -1841,6 +1918,264 @@
       }
     }
 
+    const HUB_COORDS = {
+      YYZ: [43.68, -79.63], YTZ: [43.63, -79.40], YVR: [49.19, -123.18], YUL: [45.47, -73.74], YYC: [51.13, -114.01], YOW: [45.32, -75.67], YWG: [49.91, -97.24], YHZ: [44.88, -63.51], YEG: [53.31, -113.58], YYQ: [58.74, -94.07],
+      JFK: [40.64, -73.78], EWR: [40.69, -74.17], LGA: [40.78, -73.87], LAX: [33.94, -118.41], SFO: [37.62, -122.38], ORD: [41.98, -87.90], BOS: [42.36, -71.01], SEA: [47.45, -122.31], MIA: [25.80, -80.29], DFW: [32.90, -97.04],
+      IAD: [38.95, -77.46], ATL: [33.64, -84.43], DEN: [39.86, -104.67], LAS: [36.08, -115.15], HNL: [21.32, -157.92], MEX: [19.44, -99.07], CUN: [21.04, -86.88],
+      LHR: [51.47, -0.45], LGW: [51.15, -0.19], CDG: [49.01, 2.55], ORY: [48.72, 2.38], AMS: [52.31, 4.76], FRA: [50.03, 8.56], MUC: [48.35, 11.79], ZRH: [47.46, 8.55], FCO: [41.80, 12.25], MXP: [45.63, 8.72],
+      BCN: [41.30, 2.08], MAD: [40.47, -3.57], LIS: [38.77, -9.13], ATH: [37.94, 23.94], IST: [41.28, 28.75], BUD: [47.44, 19.26], VIE: [48.11, 16.57], PRG: [50.10, 14.26], WAW: [52.17, 20.97], DUB: [53.42, -6.27],
+      KEF: [63.99, -22.62], CPH: [55.62, 12.66], ARN: [59.65, 17.92], HEL: [60.32, 24.96], OSL: [60.19, 11.10],
+      NRT: [35.76, 140.39], HND: [35.55, 139.78], KIX: [34.43, 135.23], ICN: [37.46, 126.44], HKG: [22.31, 113.91], TPE: [25.08, 121.23], PVG: [31.14, 121.81], PEK: [40.08, 116.58], SIN: [1.36, 103.99], BKK: [13.69, 100.75],
+      KUL: [2.75, 101.71], MNL: [14.51, 121.02], SGN: [10.82, 106.65], DEL: [28.56, 77.10], BOM: [19.09, 72.87],
+      DXB: [25.25, 55.36], DOH: [25.27, 51.61], AUH: [24.43, 54.65], CAI: [30.12, 31.41], JNB: [-26.14, 28.25],
+      SYD: [-33.95, 151.18], MEL: [-37.67, 144.84], AKL: [-37.01, 174.79], GRU: [-23.43, -46.47], EZE: [-34.82, -58.54], BOG: [4.70, -74.15], LIM: [-12.02, -77.11], SCL: [-33.39, -70.79],
+    };
+
+    const NA_COUNTRIES = new Set(["US", "CA", "MX", "BS", "BB", "BM", "CU", "DO", "JM", "PR", "CR", "PA"]);
+    const ATLANTIC_COUNTRIES = new Set(["GB", "FR", "DE", "IT", "ES", "PT", "NL", "BE", "CH", "AT", "SE", "NO", "DK", "FI", "IE", "IS", "PL", "CZ", "HU", "GR", "TR", "RO", "HR", "AE", "QA", "SA", "IL", "JO", "EG", "MA", "ZA", "KE", "ET", "IN"]);
+    const PACIFIC_COUNTRIES = new Set(["JP", "KR", "HK", "TW", "CN", "SG", "TH", "MY", "VN", "PH", "ID", "AU", "NZ"]);
+
+    function airportRegion(code) {
+      const upper = String(code || "").trim().toUpperCase();
+      if (!upper) return "OTHER";
+      if (Array.isArray(window.AIRPORT_DIRECTORY)) {
+        const hit = window.AIRPORT_DIRECTORY.find(a => a.code === upper);
+        const cc = hit && hit.country_code ? hit.country_code.toUpperCase() : "";
+        if (NA_COUNTRIES.has(cc)) return "NA";
+        if (ATLANTIC_COUNTRIES.has(cc)) return "ATLANTIC";
+        if (PACIFIC_COUNTRIES.has(cc)) return "PACIFIC";
+      }
+      if (/^(Y|JFK|EWR|LGA|LAX|SFO|ORD|BOS|SEA|MIA|DFW|IAD|ATL|DEN|LAS|HNL|MEX|CUN)/.test(upper)) return "NA";
+      if (/^(NRT|HND|KIX|ICN|HKG|TPE|PVG|PEK|SIN|BKK|KUL|MNL|SGN|SYD|MEL|AKL)/.test(upper)) return "PACIFIC";
+      return "ATLANTIC";
+    }
+
+    function haversineMiles(lat1, lon1, lat2, lon2) {
+      const toRad = d => (d * Math.PI) / 180;
+      const R = 3958.8;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return Math.round(2 * R * Math.asin(Math.sqrt(a)));
+    }
+
+    function estimateSegmentMiles(origCode, destCode) {
+      const o = splitCodes(origCode)[0] || "";
+      const d = splitCodes(destCode)[0] || "";
+      if (!o || !d) return 1500;
+      if (HUB_COORDS[o] && HUB_COORDS[d]) {
+        return haversineMiles(HUB_COORDS[o][0], HUB_COORDS[o][1], HUB_COORDS[d][0], HUB_COORDS[d][1]);
+      }
+      const r1 = airportRegion(o);
+      const r2 = airportRegion(d);
+      if (r1 === r2) return r1 === "NA" ? 1400 : 1100;
+      const pair = [r1, r2].sort().join("-");
+      if (pair === "ATLANTIC-NA") return 4200;
+      if (pair === "NA-PACIFIC") return 6900;
+      if (pair === "ATLANTIC-PACIFIC") return 5800;
+      return 3800;
+    }
+
+    function estimateAeroplanOneWay(miles, r1, r2, travelClass) {
+      const idx = Math.max(0, Math.min(3, Number(travelClass || 1) - 1));
+      const pair = [r1, r2].sort().join("-");
+      if (r1 === "NA" && r2 === "NA") {
+        if (miles <= 500) return [6000, 15000, 15000, 25000][idx];
+        if (miles <= 1500) return [10000, 20000, 25000, 35000][idx];
+        if (miles <= 2750) return [12500, 25000, 35000, 50000][idx];
+        return [22500, 35000, 50000, 70000][idx];
+      }
+      if (pair === "ATLANTIC-NA") {
+        if (miles <= 4000) return [35000, 50000, 60000, 90000][idx];
+        if (miles <= 6000) return [40000, 55000, 70000, 100000][idx];
+        if (miles <= 8000) return [55000, 70000, 85000, 120000][idx];
+        return [60000, 80000, 110000, 140000][idx];
+      }
+      if (pair === "NA-PACIFIC") {
+        if (miles <= 5000) return [35000, 50000, 55000, 80000][idx];
+        if (miles <= 7500) return [50000, 65000, 75000, 110000][idx];
+        if (miles <= 11000) return [60000, 80000, 87500, 130000][idx];
+        return [65000, 90000, 115000, 150000][idx];
+      }
+      if (miles <= 1000) return [7500, 15000, 15000, 25000][idx];
+      if (miles <= 2000) return [12500, 20000, 25000, 35000][idx];
+      if (miles <= 5000) return [25000, 40000, 45000, 65000][idx];
+      return [45000, 65000, 80000, 110000][idx];
+    }
+
+    function estimateAsiaMilesOneWay(miles, travelClass) {
+      const idx = Math.max(0, Math.min(3, Number(travelClass || 1) - 1));
+      if (miles <= 750) return [7500, 14000, 16000, 26000][idx];
+      if (miles <= 2750) return [12500, 23000, 32000, 50000][idx];
+      if (miles <= 5000) return [27000, 48000, 58000, 90000][idx];
+      if (miles <= 7500) return [27000, 50000, 84000, 125000][idx];
+      return [38000, 75000, 110000, 160000][idx];
+    }
+
+    function estimateAviosOneWay(miles, travelClass) {
+      const idx = Math.max(0, Math.min(3, Number(travelClass || 1) - 1));
+      if (miles <= 650) return [9000, 13500, 18000, 27000][idx];
+      if (miles <= 1150) return [11000, 16500, 22000, 33000][idx];
+      if (miles <= 2000) return [13000, 19500, 26000, 39000][idx];
+      if (miles <= 3000) return [16000, 26000, 38000, 51000][idx];
+      if (miles <= 4000) return [25000, 42500, 60000, 85000][idx];
+      if (miles <= 5500) return [30000, 52500, 75000, 100000][idx];
+      return [35000, 65000, 90000, 120000][idx];
+    }
+
+    function estimateFlyingBlueOneWay(miles, travelClass) {
+      const idx = Math.max(0, Math.min(3, Number(travelClass || 1) - 1));
+      if (miles <= 1500) return [10000, 17500, 25000, 45000][idx];
+      if (miles <= 4000) return [20000, 35000, 50000, 90000][idx];
+      if (miles <= 6500) return [25000, 42500, 60000, 110000][idx];
+      return [35000, 55000, 85000, 140000][idx];
+    }
+
+    function buildSeatsAeroUrl(route) {
+      const orig = (Array.isArray(route.legs) && route.legs.length)
+        ? splitCodes(route.legs[0].origin)[0]
+        : splitCodes(route.origin)[0];
+      const dest = (Array.isArray(route.legs) && route.legs.length)
+        ? splitCodes(route.legs[0].destination)[0]
+        : splitCodes(route.destination)[0];
+      const dep = (Array.isArray(route.legs) && route.legs.length)
+        ? String(route.legs[0].depart_date || "").trim()
+        : String(route.depart_date || "").trim();
+      const params = new URLSearchParams();
+      if (orig) params.set("origin", orig);
+      if (dest) params.set("destination", dest);
+      if (dep) params.set("date", dep);
+      return `https://seats.aero/search?${params.toString()}`;
+    }
+
+    function evaluatePointsRedemptions(route, cashPrice, currency, wallet) {
+      const w = wallet || {};
+      const hasAnyBalance = Object.values(w).some(v => Number(v) > 0);
+      if (!hasAnyBalance || !(Number(cashPrice) > 0)) return [];
+
+      const travelClass = Number(route.travel_class || 1);
+      const adults = Math.max(1, Number(route.adults || 1));
+      const legsToPrice = [];
+      if (Array.isArray(route.legs) && route.legs.length > 0) {
+        route.legs.forEach(l => legsToPrice.push({ orig: l.origin, dest: l.destination }));
+      } else {
+        const isRt = Boolean(route.return_date || (route.depart_date_end && Number(route.trip_days) > 0));
+        legsToPrice.push({ orig: route.origin, dest: route.destination });
+        if (isRt) legsToPrice.push({ orig: route.destination, dest: route.origin });
+      }
+
+      const sumChart = (fn) => legsToPrice.reduce((sum, l) => {
+        const mi = estimateSegmentMiles(l.orig, l.dest);
+        return sum + fn(mi, airportRegion(l.orig), airportRegion(l.dest));
+      }, 0) * adults;
+
+      // Approximate award taxes/fees per direction (~75 CAD equivalent)
+      const estTaxPerDir = convertCurrency(75, "CAD", currency);
+      const estTaxes = estTaxPerDir * legsToPrice.length * adults;
+      const netCash = Math.max(0, Number(cashPrice) - estTaxes);
+
+      const results = [];
+      const pushOption = (label, pointsNeeded, userPool, note, isPortal = false) => {
+        if (!(pointsNeeded > 0)) return;
+        const cpp = isPortal
+          ? (Number(cashPrice) / pointsNeeded) * 100
+          : (netCash / pointsNeeded) * 100;
+        const verdict = cpp >= 2.2
+          ? { text: "🔥 Great points value", cls: "good" }
+          : (cpp >= 1.5 ? { text: "✓ Solid value", cls: "" } : { text: "💵 Pay cash", cls: "warn" });
+        const canAfford = userPool >= pointsNeeded;
+        results.push({
+          label,
+          pointsNeeded: Math.round(pointsNeeded),
+          userPool: Math.round(userPool),
+          canAfford,
+          shortfall: Math.max(0, Math.round(pointsNeeded - userPool)),
+          cpp: Number(cpp.toFixed(1)),
+          verdict,
+          note,
+        });
+      };
+
+      const aeroplanDirect = Number(w.aeroplan || 0);
+      const asiaMilesDirect = Number(w.asia_miles || 0);
+      const amexMr = Number(w.amex_mr || 0);
+      const chaseUr = Number(w.chase_ur || 0);
+      const aviosDirect = Number(w.avios || 0);
+      const fbDirect = Number(w.flying_blue || 0);
+
+      // Aeroplan (direct + 1:1 transfer from Amex MR / Chase UR)
+      if (aeroplanDirect > 0 || amexMr > 0 || chaseUr > 0) {
+        const pts = sumChart((mi, r1, r2) => estimateAeroplanOneWay(mi, r1, r2, travelClass));
+        const transferParts = [];
+        if (amexMr > 0) transferParts.push("Amex MR");
+        if (chaseUr > 0) transferParts.push("Chase UR");
+        const note = transferParts.length ? `incl. 1:1 ${transferParts.join(" + ")}` : "Star Alliance saver est.";
+        pushOption("Aeroplan", pts, aeroplanDirect + amexMr + chaseUr, note);
+      }
+
+      // Asia Miles (direct + 1:1 transfer from Amex MR)
+      if (asiaMilesDirect > 0 || amexMr > 0) {
+        const pts = sumChart((mi) => estimateAsiaMilesOneWay(mi, travelClass));
+        const note = amexMr > 0 ? "incl. 1:1 Amex MR" : "Cathay / oneworld est.";
+        pushOption("Asia Miles", pts, asiaMilesDirect + amexMr, note);
+      }
+
+      // Avios (if user entered Avios balance)
+      if (aviosDirect > 0) {
+        const pts = sumChart((mi) => estimateAviosOneWay(mi, travelClass));
+        pushOption("Avios", pts, aviosDirect, "oneworld distance est.");
+      }
+
+      // Flying Blue (if user entered Flying Blue balance)
+      if (fbDirect > 0) {
+        const pts = sumChart((mi) => estimateFlyingBlueOneWay(mi, travelClass));
+        pushOption("Flying Blue", pts, fbDirect, "SkyTeam saver est.");
+      }
+
+      // Amex / Chase Portal fixed-value comparison (if user holds bank points)
+      if (amexMr > 0) {
+        const portalPts = Math.round(Number(cashPrice) / 0.01);
+        pushOption("Amex Travel Portal", portalPts, amexMr, "1.0¢ fixed (no award search)", true);
+      }
+      if (chaseUr > 0) {
+        const portalPts = Math.round(Number(cashPrice) / 0.0125);
+        pushOption("Chase Travel Portal", portalPts, chaseUr, "1.25¢ Sapphire rate", true);
+      }
+
+      results.sort((a, b) => b.cpp - a.cpp);
+      return results.slice(0, 3);
+    }
+
+    function renderPointsEstimateSection(route, cashPrice, currency) {
+      const wallet = getPointsWalletFromInputs();
+      const options = evaluatePointsRedemptions(route, cashPrice, currency, wallet);
+      if (!options.length) return "";
+      const seatsUrl = buildSeatsAeroUrl(route);
+      const rows = options.map(opt => {
+        const ptsStr = opt.pointsNeeded.toLocaleString();
+        const affordBadge = opt.canAfford
+          ? `<span class="drawer-pill good">✓ You have ${opt.userPool.toLocaleString()}</span>`
+          : `<span class="drawer-pill">Need ${opt.shortfall.toLocaleString()} more</span>`;
+        return `<div class="miles-row">
+          <div>
+            <strong>${escapeHtml(opt.label)}</strong>: ~<strong>${ptsStr} pts</strong>
+            <span style="color:var(--muted);font-size:0.75rem;"> (${escapeHtml(opt.note)})</span>
+          </div>
+          <div class="miles-meta">
+            <span class="drawer-pill ${opt.verdict.cls}">${opt.cpp}¢/pt · ${opt.verdict.text}</span>
+            ${affordBadge}
+          </div>
+        </div>`;
+      }).join("");
+      return `<div class="miles-box">
+        <div class="miles-head">
+          <span>🪙 Miles &amp; Points Exchange Estimate (${escapeHtml(cabinClassLabel(route.travel_class))})</span>
+          <a class="btn-link" style="padding:4px 10px;font-size:0.74rem;" href="${escapeHtml(seatsUrl)}" target="_blank" rel="noopener noreferrer">Check Live Seats (Seats.aero) ↗</a>
+        </div>
+        <div class="miles-list">${rows}</div>
+      </div>`;
+    }
+
     function renderCalendarHeatmap(bestDates, route, currency) {
       if (!Array.isArray(bestDates) || !bestDates.length) return "";
       const minPrice = Math.min(...bestDates.map(d => Number(d.price) || Infinity));
@@ -2409,6 +2744,7 @@
           if (extraTotal > 0) breakdownParts.push(`Extra ${Math.round(extraTotal)}`);
           const shareSummary = `✈️ ${title} is ${Math.round(latestDisplay)} ${currency} (lowest seen: ${Math.round(lowestDisplay)} ${currency}) — tracked on Fare Scout: https://flyfarescout.com`;
           const dashActionBarHtml = renderTripActionBar(route, gFlightsUrl, aviasalesUrl, shareSummary);
+          const pointsEstimateHtml = renderPointsEstimateSection(route, latest, currency);
 
           const baselineNoticeHtml = isBaselineFallback
             ? `<div class="notice" style="margin-bottom: 12px;">Showing your previous baseline history while waiting for the first check with your updated filters (next run: 9 AM / 9 PM EST).</div>`
@@ -2451,6 +2787,7 @@
             <div class="chart-wrap">
               <canvas id="${chartId}"></canvas>
             </div>
+            ${pointsEstimateHtml}
             ${dashActionBarHtml}
             ${offersHtml}
             ${bagHtml}
@@ -3442,6 +3779,7 @@
         if (document.getElementById("homeAirport")) {
           document.getElementById("homeAirport").value = userHomeAirport;
         }
+        setPointsWalletInputs(s.points_wallet);
         document.getElementById("currency").value = s.currency || "CAD";
         const mcpUrl = "https://mcp.flyfarescout.com";
         document.getElementById("connectorMcpUrl").value = mcpUrl;
@@ -3534,11 +3872,14 @@
       try {
         const homeAirportVal = (document.getElementById("homeAirport") ? document.getElementById("homeAirport").value : "").trim().toUpperCase() || null;
         userHomeAirport = homeAirportVal || "";
+        const walletObj = getPointsWalletFromInputs();
+        const hasWalletBalance = Object.values(walletObj).some(v => v > 0);
         const settingsPayload = {
           user_id: currentUser.id,
           alert_email: alertEmail,
           telegram_chat_id: document.getElementById("telegramChatId").value.trim() || null,
           home_airport: homeAirportVal,
+          points_wallet: hasWalletBalance ? walletObj : null,
           currency: document.getElementById("currency").value,
           min_data_points_for_sd: 14,
           fallback_discount_pct: Number(document.getElementById("alertSensitivity").value) || 10,

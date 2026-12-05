@@ -57,11 +57,12 @@ const ctx = vm.createContext({
   JSON,
   Set,
   Object,
+  URLSearchParams,
 });
 
 vm.runInContext(
   scriptCode +
-    `\n;globalThis._exports = { expandedSeriesKeys, fallbackCandidateKeysForFilterChange, resolvePriceHistoryEntry, routeTargetSummary, getSuggestedExtraLegs, corridorOfRouteKey, describeRouteKeySchedule, buildAviasalesAffiliateUrl, buildKlookAffiliateUrl, renderRoutes, renderDashboard, renderCalendarHeatmap, isRouteExpired, routeFilterSummaryPills, parsePublicRouteDraft, markDirty, clearDirty, getDirty: () => hasUnsavedChanges, selectAirline, removeAirline, friendlyAirlineLabel, searchAirlines, setRoutes(r){ routes = r; }, getRoutes: () => routes, setHistory(h){ priceHistory = h; historyLoaded = true; } };`,
+    `\n;globalThis._exports = { expandedSeriesKeys, fallbackCandidateKeysForFilterChange, resolvePriceHistoryEntry, routeTargetSummary, getSuggestedExtraLegs, corridorOfRouteKey, describeRouteKeySchedule, buildAviasalesAffiliateUrl, buildKlookAffiliateUrl, renderRoutes, renderDashboard, renderCalendarHeatmap, isRouteExpired, routeFilterSummaryPills, parsePublicRouteDraft, markDirty, clearDirty, getDirty: () => hasUnsavedChanges, selectAirline, removeAirline, friendlyAirlineLabel, searchAirlines, estimateSegmentMiles, evaluatePointsRedemptions, buildSeatsAeroUrl, setRoutes(r){ routes = r; }, getRoutes: () => routes, setHistory(h){ priceHistory = h; historyLoaded = true; } };`,
   ctx
 );
 
@@ -88,6 +89,9 @@ const {
   removeAirline,
   friendlyAirlineLabel,
   searchAirlines,
+  estimateSegmentMiles,
+  evaluatePointsRedemptions,
+  buildSeatsAeroUrl,
   setRoutes,
   getRoutes,
   setHistory,
@@ -340,5 +344,22 @@ assert.equal(getDirty(), true);
 removeAirline(0, "include_airlines", "AC");
 assert.equal(getRoutes()[0].include_airlines, "");
 assert.equal(getDirty(), false, "Dirty state should clear after removing added airline");
+
+// Verify Miles & Points Wallet estimator (Aeroplan, Asia Miles, Amex MR, Chase UR)
+const yyzNrtMiles = estimateSegmentMiles("YYZ", "NRT");
+assert.ok(yyzNrtMiles > 6000 && yyzNrtMiles < 6800, `Expected ~6400 mi for YYZ-NRT, got ${yyzNrtMiles}`);
+
+const bizTokyo = { origin: "YYZ", destination: "NRT", depart_date: "2027-06-01", return_date: "2027-06-15", travel_class: 3, adults: 1 };
+const redemptions = Array.from(evaluatePointsRedemptions(bizTokyo, 5500, "CAD", { aeroplan: 80000, amex_mr: 90000, asia_miles: 50000 }));
+assert.ok(redemptions.length >= 2);
+const aeroOpt = redemptions.find(o => o.label === "Aeroplan");
+assert.ok(aeroOpt, "Expected Aeroplan option");
+assert.equal(aeroOpt.pointsNeeded, 150000); // 75k x 2 RT
+assert.equal(aeroOpt.canAfford, true); // 80k Aeroplan + 90k Amex MR = 170k >= 150k
+assert.ok(aeroOpt.cpp >= 3.0, `Expected high CPP for Business redemption, got ${aeroOpt.cpp}`);
+assert.ok(buildSeatsAeroUrl(bizTokyo).includes("seats.aero/search?origin=YYZ&destination=NRT&date=2027-06-01"));
+
+// Empty wallet returns no clutter
+assert.equal(Array.from(evaluatePointsRedemptions(bizTokyo, 5500, "CAD", {})).length, 0);
 
 console.log("ALL FRONTEND TESTS PASSED!");
