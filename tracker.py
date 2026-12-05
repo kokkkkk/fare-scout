@@ -54,6 +54,75 @@ def _serpapi_bags_param(route: dict) -> Optional[str]:
     return None
 
 
+def _serpapi_travel_class_param(route: dict) -> Optional[str]:
+    raw = route.get("travel_class")
+    if raw is None or isinstance(raw, bool):
+        return None
+    try:
+        val = int(raw)
+    except (TypeError, ValueError):
+        return None
+    if val in (2, 3, 4):
+        return str(val)
+    return None
+
+
+def _serpapi_adults_param(route: dict) -> Optional[str]:
+    raw = route.get("adults")
+    if raw is None or isinstance(raw, bool):
+        return None
+    try:
+        val = int(raw)
+    except (TypeError, ValueError):
+        return None
+    if 2 <= val <= 9:
+        return str(val)
+    return None
+
+
+def _normalize_airline_codes(value) -> str:
+    if not value:
+        return ""
+    raw = ",".join(value) if isinstance(value, list) else str(value)
+    tokens = []
+    for part in raw.split(","):
+        code = re.sub(r"[^A-Z0-9_]", "", part.strip().upper())
+        if code in ("STAR_ALLIANCE", "ONEWORLD", "SKYTEAM") or (2 <= len(code) <= 3):
+            if code not in tokens:
+                tokens.append(code)
+    return ",".join(sorted(tokens))
+
+
+def _serpapi_max_duration_param(route: dict) -> Optional[str]:
+    raw = route.get("max_duration")
+    if raw is None or isinstance(raw, bool):
+        return None
+    try:
+        val = int(raw)
+    except (TypeError, ValueError):
+        return None
+    if 60 <= val <= 3000:
+        return str(val)
+    return None
+
+
+def _serpapi_outbound_times_param(route: dict) -> Optional[str]:
+    raw = str(route.get("outbound_times") or "").strip()
+    if re.fullmatch(r"\d{1,2},\d{1,2}", raw):
+        return raw
+    return None
+
+
+def is_route_expired(route: dict, today_iso: Optional[str] = None) -> bool:
+    today = today_iso or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    legs = route.get("legs")
+    if isinstance(legs, list) and legs:
+        dates = [str(l.get("depart_date") or "").strip() for l in legs if str(l.get("depart_date") or "").strip()]
+        return bool(dates) and all(d < today for d in dates)
+    end_date = str(route.get("depart_date_end") or route.get("depart_date") or "").strip()
+    return bool(end_date) and end_date < today
+
+
 def fetch_lowest_price(route: dict, currency: str = "CAD") -> Optional[FlightQuote]:
     api_key = os.environ.get("SERPAPI_KEY")
     if not api_key:
@@ -63,6 +132,13 @@ def fetch_lowest_price(route: dict, currency: str = "CAD") -> Optional[FlightQuo
     legs = route.get("legs")
     stops_param = _serpapi_stops_param(route)
     bags_param = _serpapi_bags_param(route)
+    class_param = _serpapi_travel_class_param(route)
+    adults_param = _serpapi_adults_param(route)
+    include_airlines = _normalize_airline_codes(route.get("include_airlines"))
+    exclude_airlines = "" if include_airlines else _normalize_airline_codes(route.get("exclude_airlines"))
+    max_duration_param = _serpapi_max_duration_param(route)
+    outbound_times_param = _serpapi_outbound_times_param(route)
+
     params = {
         "engine": "google_flights",
         "currency": route.get("currency", currency),
@@ -73,6 +149,18 @@ def fetch_lowest_price(route: dict, currency: str = "CAD") -> Optional[FlightQuo
         params["stops"] = stops_param
     if bags_param:
         params["bags"] = bags_param
+    if class_param:
+        params["travel_class"] = class_param
+    if adults_param:
+        params["adults"] = adults_param
+    if include_airlines:
+        params["include_airlines"] = include_airlines
+    elif exclude_airlines:
+        params["exclude_airlines"] = exclude_airlines
+    if max_duration_param:
+        params["max_duration"] = max_duration_param
+    if outbound_times_param:
+        params["outbound_times"] = outbound_times_param
 
     if legs:
         multi_city_legs = []
@@ -92,7 +180,7 @@ def fetch_lowest_price(route: dict, currency: str = "CAD") -> Optional[FlightQuo
         return fetch_from_serpapi(route, params)
 
     if route.get("depart_date_end"):
-        cal_params = {
+        base_cal_params = {
             "engine": "google_flights_calendar",
             "departure_id": route["origin"],
             "arrival_id": route["destination"],
@@ -102,17 +190,29 @@ def fetch_lowest_price(route: dict, currency: str = "CAD") -> Optional[FlightQuo
             "hl": "en",
             "api_key": api_key,
         }
-        trip_days = route.get("trip_days")
-        if isinstance(trip_days, (int, float)) and int(trip_days) > 0:
-            cal_params["type"] = "1"
-            cal_params["round_trip_days"] = str(int(trip_days))
-        else:
-            cal_params["type"] = "2"
         if stops_param:
-            cal_params["stops"] = stops_param
+            base_cal_params["stops"] = stops_param
         if bags_param:
-            cal_params["bags"] = bags_param
-        return fetch_calendar_from_serpapi(route, cal_params)
+            base_cal_params["bags"] = bags_param
+        if class_param:
+            base_cal_params["travel_class"] = class_param
+        if adults_param:
+            base_cal_params["adults"] = adults_param
+        if include_airlines:
+            base_cal_params["include_airlines"] = include_airlines
+        elif exclude_airlines:
+            base_cal_params["exclude_airlines"] = exclude_airlines
+
+        trip_days = route.get("trip_days")
+        trip_days_max = route.get("trip_days_max")
+        if isinstance(trip_days, (int, float)) and int(trip_days) > 0:
+            min_d = int(trip_days)
+            max_d = int(trip_days_max) if isinstance(trip_days_max, (int, float)) and int(trip_days_max) > min_d else min_d
+            durations = [min_d] if max_d == min_d else [min_d, max_d]
+            return fetch_calendar_from_serpapi(route, base_cal_params, round_trip_durations=durations)
+
+        base_cal_params["type"] = "2"
+        return fetch_calendar_from_serpapi(route, base_cal_params)
 
     params["departure_id"] = route["origin"]
     params["arrival_id"] = route["destination"]
@@ -127,39 +227,65 @@ def fetch_lowest_price(route: dict, currency: str = "CAD") -> Optional[FlightQuo
     return fetch_from_serpapi(route, params)
 
 
-def fetch_calendar_from_serpapi(route: dict, params: dict) -> Optional[FlightQuote]:
+def fetch_calendar_from_serpapi(
+    route: dict,
+    params: dict,
+    round_trip_durations: Optional[list[int]] = None,
+) -> Optional[FlightQuote]:
     try:
-        resp = requests.get("https://serpapi.com/search", params=params, timeout=30)
-        resp.raise_for_status()
-        data = resp.json()
-
-        if data.get("error"):
-            print(f"[Error] {route['name']}: SerpApi calendar error: {data['error']}")
-            return None
-
         start_date = str(route.get("depart_date") or "").strip()
         end_date = str(route.get("depart_date_end") or "").strip()
-        raw_entries = data.get("calendar") or data.get("prices") or []
+        param_sets = []
+        if round_trip_durations:
+            for d in round_trip_durations:
+                p = dict(params)
+                p["type"] = "1"
+                p["round_trip_days"] = str(d)
+                param_sets.append(p)
+        else:
+            param_sets.append(dict(params))
 
         entries = []
-        for item in raw_entries:
-            if not isinstance(item, dict):
+        seen_pairs: set[tuple[str, Optional[str]]] = set()
+        google_flights_url = None
+
+        for p in param_sets:
+            resp = requests.get("https://serpapi.com/search", params=p, timeout=30)
+            resp.raise_for_status()
+            data = resp.json()
+
+            if data.get("error"):
+                print(f"[Error] {route['name']}: SerpApi calendar error: {data['error']}")
                 continue
-            price = item.get("price")
-            if not isinstance(price, (int, float)) or price <= 0:
-                continue
-            dep = str(item.get("departure") or item.get("outbound_date") or "").strip()
-            ret = str(item.get("return") or item.get("return_date") or "").strip() or None
-            if dep and start_date and dep < start_date:
-                continue
-            if dep and end_date and dep > end_date:
-                continue
-            entries.append({
-                "depart": dep,
-                "return": ret,
-                "price": float(price),
-                "low_price": bool(item.get("low_price")),
-            })
+
+            if not google_flights_url:
+                meta = data.get("search_metadata")
+                if isinstance(meta, dict) and isinstance(meta.get("google_flights_url"), str):
+                    google_flights_url = meta["google_flights_url"]
+
+            raw_entries = data.get("calendar") or data.get("prices") or []
+            for item in raw_entries:
+                if not isinstance(item, dict):
+                    continue
+                price = item.get("price")
+                if not isinstance(price, (int, float)) or price <= 0:
+                    continue
+                dep = str(item.get("departure") or item.get("outbound_date") or "").strip()
+                ret = str(item.get("return") or item.get("return_date") or "").strip() or None
+                if dep and start_date and dep < start_date:
+                    continue
+                if dep and end_date and dep > end_date:
+                    continue
+                pair_key = (dep, ret)
+                if pair_key in seen_pairs:
+                    continue
+                seen_pairs.add(pair_key)
+                entries.append({
+                    "depart": dep,
+                    "return": ret,
+                    "price": float(price),
+                    "low_price": bool(item.get("low_price")),
+                })
 
         if not entries:
             print(f"[Debug] {route['name']}: found 0 priced dates in range {start_date}..{end_date}")
@@ -168,15 +294,10 @@ def fetch_calendar_from_serpapi(route: dict, params: dict) -> Optional[FlightQuo
         entries.sort(key=lambda e: (e["price"], e["depart"]))
         lowest = entries[0]
 
-        google_flights_url = None
-        meta = data.get("search_metadata")
-        if isinstance(meta, dict) and isinstance(meta.get("google_flights_url"), str):
-            google_flights_url = meta["google_flights_url"]
-
         details = {
             "mode": "date_range",
             "google_flights_url": google_flights_url,
-            "best_dates": entries[:5],
+            "best_dates": entries[:15],
         }
 
         ret_str = f" -> {lowest['return']}" if lowest.get("return") else " (One-way)"
@@ -267,6 +388,8 @@ def fetch_from_serpapi(route: dict, params: dict) -> Optional[FlightQuote]:
 
         raw_max_stops = route.get("max_stops")
         max_stops = int(raw_max_stops) if isinstance(raw_max_stops, (int, float)) and not isinstance(raw_max_stops, bool) and int(raw_max_stops) in (0, 1, 2) else None
+        raw_max_dur = route.get("max_duration")
+        max_duration = int(raw_max_dur) if isinstance(raw_max_dur, (int, float)) and not isinstance(raw_max_dur, bool) and 60 <= int(raw_max_dur) <= 3000 else None
 
         offers = []
         for group_key in ("best_flights", "other_flights"):
@@ -274,8 +397,11 @@ def fetch_from_serpapi(route: dict, params: dict) -> Optional[FlightQuote]:
                 price = item.get("price")
                 if isinstance(price, (int, float)) and price > 0:
                     offer = summarize_offer(item, group_key)
-                    if max_stops is None or offer["stops"] <= max_stops:
-                        offers.append(offer)
+                    if max_stops is not None and offer["stops"] > max_stops:
+                        continue
+                    if max_duration is not None and isinstance(offer.get("total_duration"), (int, float)) and offer["total_duration"] > max_duration:
+                        continue
+                    offers.append(offer)
 
         if not offers:
             print(f"[Debug] {route['name']}: found 0 priced itineraries")
@@ -293,6 +419,8 @@ def fetch_from_serpapi(route: dict, params: dict) -> Optional[FlightQuote]:
         details = {
             "google_flights_url": google_flights_url,
             "top_offers": offers[:3],
+            "price_level": price_level,
+            "typical_high": typical_high,
         }
 
         if typical_low is not None:
@@ -556,7 +684,7 @@ AIRLINE_CHECKED_BAG_FEES: dict[str, tuple[float, float, str]] = {
     "calm air": (0.0, 50.0, "https://www.calmair.com/baggage"),
 }
 
-CURRENCY_FROM_CAD = {"CAD": 1.0, "USD": 0.72, "EUR": 0.67, "GBP": 0.57, "JPY": 110.0}
+CURRENCY_FROM_CAD = {"CAD": 1.0, "USD": 0.72, "EUR": 0.67, "GBP": 0.57, "HKD": 5.6, "TWD": 23.2, "JPY": 110.0, "AUD": 1.12, "SGD": 0.97}
 
 
 def _convert_cad(amount_cad: float, currency: str) -> float:
@@ -742,6 +870,9 @@ def evaluate_alert(
     fallback_discount_pct: float = 10.0,
     extra_estimates: Optional[list[dict]] = None,
 ) -> Optional[str]:
+    if route.get("is_paused"):
+        return None
+
     name = route["name"]
     price = quote.lowest_price
     route_currency = route.get("currency", currency)
@@ -751,10 +882,32 @@ def evaluate_alert(
         dates = " -> ".join(leg["depart_date"] for leg in route["legs"])
     elif route.get("depart_date_end"):
         trip_days = route.get("trip_days")
-        trip_label = f"{int(trip_days)}-day round trip" if isinstance(trip_days, (int, float)) and int(trip_days) > 0 else "One-way"
+        trip_days_max = route.get("trip_days_max")
+        if isinstance(trip_days, (int, float)) and int(trip_days) > 0:
+            if isinstance(trip_days_max, (int, float)) and int(trip_days_max) > int(trip_days):
+                trip_label = f"{int(trip_days)}-{int(trip_days_max)}-day round trip"
+            else:
+                trip_label = f"{int(trip_days)}-day round trip"
+        else:
+            trip_label = "One-way"
         dates = f"{route['depart_date']} to {route['depart_date_end']} ({trip_label})"
     else:
         dates = f"{route['depart_date']} -> {route.get('return_date', 'One-way')}"
+
+    raw_booked = route.get("booked_price")
+    booked_price = float(raw_booked) if isinstance(raw_booked, (int, float)) and not isinstance(raw_booked, bool) and raw_booked > 0 else None
+    if booked_price is not None:
+        print(f"[Info] {name}: {price:.0f} {route_currency} vs booked price {booked_price:.0f}")
+        if price < booked_price:
+            savings = booked_price - price
+            return (
+                f"Route: {name}\n"
+                f"Current fare: {price:.0f} {route_currency}\n"
+                f"Trigger: Dropped {savings:.0f} {route_currency} below your booked price ({booked_price:.0f} {route_currency}) — check for airline flight credit!\n"
+                f"Travel dates: {dates}\n"
+                f"{footer}"
+            )
+        return None
 
     if len(past_prices) >= min_points:
         mean = statistics.mean(past_prices)
@@ -845,7 +998,19 @@ def build_route_key(route: dict, currency: str = "CAD") -> str:
         if isinstance(raw_bags, (int, float)) and not isinstance(raw_bags, bool) and int(raw_bags) in (1, 2)
         else ""
     )
-    filter_suffix = f"{stops_suffix}{bags_suffix}"
+    class_param = _serpapi_travel_class_param(route)
+    class_suffix = f"|C{class_param}" if class_param else ""
+    adults_param = _serpapi_adults_param(route)
+    adults_suffix = f"|A{adults_param}" if adults_param else ""
+    inc_air = _normalize_airline_codes(route.get("include_airlines"))
+    exc_air = "" if inc_air else _normalize_airline_codes(route.get("exclude_airlines"))
+    air_suffix = f"|IN={inc_air}" if inc_air else (f"|EX={exc_air}" if exc_air else "")
+    dur_param = _serpapi_max_duration_param(route)
+    dur_suffix = f"|D{dur_param}" if dur_param else ""
+    time_param = _serpapi_outbound_times_param(route)
+    time_suffix = f"|T{time_param}" if time_param else ""
+    filter_suffix = f"{stops_suffix}{bags_suffix}{class_suffix}{adults_suffix}{air_suffix}{dur_suffix}{time_suffix}"
+
     if route.get("legs"):
         parts = []
         for leg in route["legs"]:
@@ -861,7 +1026,14 @@ def build_route_key(route: dict, currency: str = "CAD") -> str:
     depart_end = str(route.get("depart_date_end") or "").strip()
     if depart_end:
         trip_days = route.get("trip_days")
-        len_part = f"{int(trip_days)}D" if isinstance(trip_days, (int, float)) and int(trip_days) > 0 else "ONEWAY"
+        trip_days_max = route.get("trip_days_max")
+        if isinstance(trip_days, (int, float)) and int(trip_days) > 0:
+            if isinstance(trip_days_max, (int, float)) and int(trip_days_max) > int(trip_days):
+                len_part = f"{int(trip_days)}-{int(trip_days_max)}D"
+            else:
+                len_part = f"{int(trip_days)}D"
+        else:
+            len_part = "ONEWAY"
         return f"RANGE|{orig}|{dest}|{depart}..{depart_end}|{len_part}|{curr}{filter_suffix}"
 
     ret = str(route.get("return_date") or "").strip() or "ONEWAY"
@@ -1170,6 +1342,13 @@ def run_supabase_mode(supabase_url: str, service_role_key: str):
     alerts_by_user: dict[str, list[str]] = {}
 
     for configured_route in route_rows:
+        if configured_route.get("is_paused"):
+            print(f"[Info] Skipping paused route '{configured_route.get('name')}'")
+            continue
+        if is_route_expired(configured_route):
+            print(f"[Info] Skipping past-date route '{configured_route.get('name')}'")
+            continue
+
         user_id = configured_route.get("user_id")
         user_settings = settings_by_user.get(user_id) or {
             "user_id": user_id,

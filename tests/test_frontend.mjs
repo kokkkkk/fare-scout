@@ -47,7 +47,7 @@ const ctx = vm.createContext({
   },
     document: {
       getElementById: (id) => elements[id] || { value: "", innerHTML: "", style: {}, appendChild() {}, classList: { add() {}, remove() {}, toggle() {} } },
-      createElement: () => ({ className: "", innerHTML: "", appendChild() {} }),
+      createElement: () => ({ className: "", innerHTML: "", appendChild() {}, setAttribute() {} }),
     },
   console,
   Math,
@@ -61,7 +61,7 @@ const ctx = vm.createContext({
 
 vm.runInContext(
   scriptCode +
-    `\n;globalThis._exports = { expandedSeriesKeys, fallbackCandidateKeysForFilterChange, resolvePriceHistoryEntry, routeTargetSummary, getSuggestedExtraLegs, corridorOfRouteKey, describeRouteKeySchedule, buildAviasalesAffiliateUrl, buildKlookAffiliateUrl, renderRoutes, setRoutes(r){ routes = r; }, setHistory(h){ priceHistory = h; historyLoaded = true; } };`,
+    `\n;globalThis._exports = { expandedSeriesKeys, fallbackCandidateKeysForFilterChange, resolvePriceHistoryEntry, routeTargetSummary, getSuggestedExtraLegs, corridorOfRouteKey, describeRouteKeySchedule, buildAviasalesAffiliateUrl, buildKlookAffiliateUrl, renderRoutes, renderDashboard, renderCalendarHeatmap, isRouteExpired, routeFilterSummaryPills, parsePublicRouteDraft, markDirty, clearDirty, getDirty: () => hasUnsavedChanges, selectAirline, removeAirline, friendlyAirlineLabel, searchAirlines, setRoutes(r){ routes = r; }, getRoutes: () => routes, setHistory(h){ priceHistory = h; historyLoaded = true; } };`,
   ctx
 );
 
@@ -76,7 +76,20 @@ const {
   buildAviasalesAffiliateUrl,
   buildKlookAffiliateUrl,
   renderRoutes,
+  renderDashboard,
+  renderCalendarHeatmap,
+  isRouteExpired,
+  routeFilterSummaryPills,
+  parsePublicRouteDraft,
+  markDirty,
+  clearDirty,
+  getDirty,
+  selectAirline,
+  removeAirline,
+  friendlyAirlineLabel,
+  searchAirlines,
   setRoutes,
+  getRoutes,
   setHistory,
 } = ctx._exports;
 
@@ -207,8 +220,125 @@ const exactRes = resolvePriceHistoryEntry("SIMPLE|YYZ|NRT|2027-06-01|2027-06-15|
 assert.equal(exactRes.isBaselineFallback, false);
 assert.deepEqual(exactRes.entry.prices, [1120]);
 
-// Smoke-test renderRoutes() on simple, flexible, and multi-city routes (catches template ReferenceErrors)
-setRoutes([simple, flexRt, multiCity]);
+// Smoke-test renderRoutes() & renderDashboard() on simple, flexible, multi-city, booked, paused, and expired routes
+const bizStar = {
+  ...simple,
+  name: "Business Star Alliance",
+  travel_class: 3,
+  adults: 2,
+  include_airlines: "STAR_ALLIANCE",
+  max_duration: 840,
+  outbound_times: "6,22",
+  booked_price: 2500,
+};
+assert.deepEqual(
+  Array.from(expandedSeriesKeys(bizStar, "CAD")).map(x => x.key),
+  ["SIMPLE|YYZ|BUD|2027-06-01|2027-06-21|CAD|C3|A2|IN=STAR_ALLIANCE|D840|T6,22"]
+);
+assert.ok(
+  Array.from(fallbackCandidateKeysForFilterChange("SIMPLE|YYZ|BUD|2027-06-01|2027-06-21|CAD|S0|B1|C3|IN=STAR_ALLIANCE"))
+    .includes("SIMPLE|YYZ|BUD|2027-06-01|2027-06-21|CAD|S0|B1")
+);
+
+const flexRange = { ...flexRt, trip_days_max: 8 };
+assert.deepEqual(
+  Array.from(expandedSeriesKeys(flexRange, "CAD")).map(x => x.key),
+  ["RANGE|YYZ|YWG|2027-10-29..2027-11-26|5-8D|CAD|S1"]
+);
+
+const pills = Array.from(routeFilterSummaryPills(bizStar)).map(p => p.text);
+assert.ok(pills.includes("Business") && pills.includes("2 adults") && pills.includes("Booked 2500"), JSON.stringify(pills));
+
+assert.equal(isRouteExpired({ depart_date: "2020-01-01" }), true);
+assert.equal(isRouteExpired({ depart_date: "2028-06-01" }), false);
+
+const calHtml = renderCalendarHeatmap(
+  [
+    { depart: "2027-11-02", return: "2027-11-07", price: 320, low_price: true },
+    { depart: "2027-11-05", return: "2027-11-10", price: 410, low_price: false },
+  ],
+  flexRange,
+  "CAD"
+);
+assert.ok(calHtml.includes("cal-grid") && calHtml.includes("320 CAD"));
+
+const trendDraft = parsePublicRouteDraft("RANGE|YYZ|NRT|2027-05-01..2027-05-31|10-14D|CAD", { title: "Toronto → Tokyo" });
+assert.equal(trendDraft.origin, "YYZ");
+assert.equal(trendDraft.trip_days, 10);
+assert.equal(trendDraft.trip_days_max, 14);
+
+// Validate parse-trip.js new filter sanitization
+const sanitizedBiz = sanitizeParsedTrip({
+  name: "Toronto to London Business",
+  mode: "flexible",
+  origin: "yyz",
+  destination: "lhr",
+  depart_date: "2027-10-01",
+  depart_date_end: "2027-10-20",
+  trip_days: 7,
+  trip_days_max: 10,
+  travel_class: 3,
+  adults: 2,
+  include_airlines: "star_alliance",
+  max_duration: 600,
+  outbound_times: "6,22",
+});
+assert.equal(sanitizedBiz.route.travel_class, 3);
+assert.equal(sanitizedBiz.route.adults, 2);
+assert.equal(sanitizedBiz.route.include_airlines, "STAR_ALLIANCE");
+assert.equal(sanitizedBiz.route.trip_days_max, 10);
+assert.equal(sanitizedBiz.route.max_duration, 600);
+assert.equal(sanitizedBiz.route.outbound_times, "6,22");
+
+// Validate functions/api/check-route.js syntax & quota reserve guard
+const checkRouteSrc = fs.readFileSync("functions/api/check-route.js", "utf8")
+  .replace(/export\s+async\s+function/g, "async function")
+  .replace(/export\s+function/g, "function");
+const checkCtx = vm.createContext({ URL, URLSearchParams, Map, Date, Number, String, Array, Math, JSON, RegExp, Set, Boolean });
+vm.runInContext(checkRouteSrc + "\n;globalThis._q = { evaluateInstantQuota };", checkCtx);
+const { evaluateInstantQuota } = checkCtx._q;
+
+// 10 days left in month, 4 active calls/run => 4 * 2 * 10 + 10 = 90 reserved
+const fixedNow = new Date("2026-12-22T12:00:00Z"); // 10 days remaining (Dec 22..31)
+const lowQuota = evaluateInstantQuota({ totalSearchesLeft: 90, activeCallsPerRun: 4, now: fixedNow });
+assert.equal(lowQuota.reserved_for_scheduled, 90);
+assert.equal(lowQuota.allowed, false);
+
+const okQuota = evaluateInstantQuota({ totalSearchesLeft: 120, activeCallsPerRun: 4, now: fixedNow });
+assert.equal(okQuota.allowed, true);
+
+// Ensure connector button label typo is fixed
+assert.ok(!html.includes("Gemini / Muse"), "Found leftover 'Gemini / Muse' typo in docs/index.html");
+
+setRoutes([simple, flexRange, multiCity, bizStar, { ...simple, name: "Past", depart_date: "2020-01-01", is_paused: true }]);
 renderRoutes();
+renderDashboard();
+
+// Verify dirty-state clears automatically when modification is reverted
+clearDirty();
+assert.equal(getDirty(), false);
+const r0 = getRoutes()[0];
+const origName = r0.name;
+r0.name = "Modified Temp";
+markDirty();
+assert.equal(getDirty(), true);
+r0.name = origName;
+markDirty();
+assert.equal(getDirty(), false, "Dirty state should clear when reverted back to saved value");
+
+// Verify airline name autocomplete & chip selection
+assert.equal(friendlyAirlineLabel("AC"), "Air Canada (AC)");
+assert.equal(friendlyAirlineLabel("STAR_ALLIANCE"), "Star Alliance");
+elements["airline-0-include_airlines"] = { value: "Air Canada", focus() {} };
+elements["airline-0-include_airlines-results"] = { innerHTML: "" };
+elements["airline-0-include_airlines-selected"] = { innerHTML: "" };
+searchAirlines(0, "include_airlines", true);
+assert.ok(elements["airline-0-include_airlines-results"].innerHTML.includes("Air Canada (AC)"));
+selectAirline(0, "include_airlines", "AC");
+assert.equal(getRoutes()[0].include_airlines, "AC");
+assert.equal(getDirty(), true);
+removeAirline(0, "include_airlines", "AC");
+assert.equal(getRoutes()[0].include_airlines, "");
+assert.equal(getDirty(), false, "Dirty state should clear after removing added airline");
 
 console.log("ALL FRONTEND TESTS PASSED!");

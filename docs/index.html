@@ -226,6 +226,49 @@
     .route-pill.deal .route-pill-price { background: rgba(52, 211, 153, 0.15); color: var(--good); }
     .route-header-toggle { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; cursor: pointer; user-select: none; }
     .route-summary-sub { font-size: 0.78rem; color: var(--muted); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* Progressive-disclosure drawers & compact pills */
+    details.drawer { margin-top: 14px; background: rgba(13, 21, 38, 0.52); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; }
+    details.drawer[open] { padding-bottom: 14px; }
+    details.drawer > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 0.84rem; font-weight: 600; color: var(--text); user-select: none; }
+    details.drawer > summary::-webkit-details-marker { display: none; }
+    .drawer-chevron { color: var(--muted); font-size: 0.76rem; transition: transform 0.15s ease; }
+    details.drawer[open] > summary .drawer-chevron { transform: rotate(90deg); }
+    .drawer-pills { display: inline-flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+    .drawer-pill { font-size: 0.7rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.28); color: var(--accent); }
+    .drawer-pill.warn { background: rgba(251, 191, 36, 0.12); border-color: rgba(251, 191, 36, 0.35); color: #fcd34d; }
+    .drawer-pill.good { background: rgba(52, 211, 153, 0.12); border-color: rgba(52, 211, 153, 0.35); color: #6ee7b7; }
+    .drawer-body { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+    /* AI example chips */
+    .ai-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; align-items: center; }
+    .ai-chip { background: rgba(15, 23, 42, 0.65); color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; font-size: 0.74rem; font-weight: 500; cursor: pointer; }
+    .ai-chip:hover { color: var(--text); border-color: rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.1); }
+    /* Dashboard quick actions, deltas & calendar heatmap */
+    .dash-quick-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .btn-ghost { background: rgba(15, 23, 42, 0.65); color: var(--muted); border: 1px solid var(--border); padding: 5px 10px; border-radius: 8px; font-size: 0.76rem; font-weight: 600; }
+    .btn-ghost:hover:not(:disabled) { color: var(--text); border-color: var(--border-strong); background: rgba(30, 41, 59, 0.8); }
+    .btn-ghost.active-state { color: #fcd34d; border-color: rgba(251, 191, 36, 0.4); background: rgba(251, 191, 36, 0.1); }
+    .btn-ghost.booked-state { color: #6ee7b7; border-color: rgba(52, 211, 153, 0.4); background: rgba(52, 211, 153, 0.1); }
+    .delta-badge { display: inline-flex; align-items: center; gap: 2px; font-size: 0.7rem; font-weight: 700; padding: 2px 7px; border-radius: 999px; margin-left: 6px; vertical-align: middle; }
+    .delta-badge.down { background: rgba(52, 211, 153, 0.14); color: #6ee7b7; }
+    .delta-badge.up { background: rgba(248, 113, 113, 0.14); color: #fca5a5; }
+    .level-badge { display: inline-flex; align-items: center; font-size: 0.68rem; font-weight: 700; padding: 2px 7px; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.04em; margin-left: 6px; vertical-align: middle; }
+    .level-badge.low { background: rgba(52, 211, 153, 0.16); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.35); }
+    .level-badge.typical { background: rgba(56, 189, 248, 0.14); color: var(--accent); border: 1px solid rgba(56, 189, 248, 0.3); }
+    .level-badge.high { background: rgba(248, 113, 113, 0.14); color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.3); }
+    .cal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; margin-bottom: 12px; }
+    .cal-tile { display: flex; flex-direction: column; gap: 3px; padding: 9px 10px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); text-decoration: none; color: var(--text); transition: border-color 0.15s ease, transform 0.12s ease; }
+    .cal-tile:hover { border-color: var(--accent); transform: translateY(-1px); text-decoration: none; }
+    .cal-tile.cheapest { border-color: rgba(52, 211, 153, 0.5); background: rgba(52, 211, 153, 0.08); }
+    .cal-tile-date { font-size: 0.74rem; color: var(--muted); font-weight: 500; }
+    .cal-tile-price { font-size: 0.98rem; font-weight: 700; color: var(--accent); }
+    .cal-tile.cheapest .cal-tile-price { color: var(--good); }
+    /* Sticky unsaved changes bar */
+    .unsaved-bar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 45; display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-radius: 14px; background: rgba(11, 19, 36, 0.96); backdrop-filter: blur(12px); border: 1px solid rgba(56, 189, 248, 0.45); box-shadow: 0 14px 36px rgba(2, 6, 23, 0.65); max-width: calc(100vw - 24px); }
+    .unsaved-bar span { font-size: 0.84rem; color: var(--text); font-weight: 500; }
+    .pending-route-banner { margin-bottom: 14px; padding: 10px 12px; border-radius: 10px; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.35); color: #bae6fd; font-size: 0.83rem; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .empty-hero { text-align: center; padding: 26px 12px; }
+    .empty-hero h3 { margin: 0 0 8px; font-size: 1.15rem; }
+    .empty-hero p { margin: 0 auto 18px; max-width: 480px; color: var(--muted); font-size: 0.88rem; line-height: 1.55; }
     @media (max-width: 640px) { .ai-row { grid-template-columns: 1fr; } }
     .footer { text-align: center; margin-top: 28px; font-size: 0.78rem; color: var(--muted); }
     @media (max-width: 640px) {
@@ -255,6 +298,10 @@
         </div>
 
         <div class="card" style="max-width: 540px; margin: 0 auto 18px;">
+          <div id="pendingRouteBanner" class="pending-route-banner hidden">
+            <span id="pendingRouteText"></span>
+            <button type="button" class="btn-ghost" style="padding:3px 8px;font-size:0.74rem;" onclick="clearPendingTrendRoute()">Dismiss</button>
+          </div>
           <button type="button" class="btn-google" id="googleSignInBtn" onclick="signInWithGoogle()">
             <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92a8.78 8.78 0 0 0 2.68-6.62z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.83.86-3.04.86-2.34 0-4.33-1.58-5.04-3.71H.96v2.33A9 9 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.96 10.71A5.41 5.41 0 0 1 3.68 9c0-.59.1-1.17.28-1.71V4.96H.96A9 9 0 0 0 0 9c0 1.45.35 2.82.96 4.04l3-2.33z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.59C13.46.89 11.43 0 9 0A9 9 0 0 0 .96 4.96l3 2.33C4.67 5.16 6.66 3.58 9 3.58z"/></svg>
             Continue with Google
@@ -350,34 +397,52 @@
           <div class="grid">
             <div>
               <label for="alertEmail">Alert Email</label>
-              <input id="alertEmail" type="email" placeholder="you@example.com" />
+              <input id="alertEmail" type="email" placeholder="you@example.com" oninput="markDirty()" />
             </div>
             <div>
               <label for="currency">Currency</label>
-              <select id="currency" onchange="onSettingsChanged()">
+              <select id="currency" onchange="markDirty(); onSettingsChanged()">
                 <option value="CAD">CAD</option>
                 <option value="USD">USD</option>
                 <option value="EUR">EUR</option>
+                <option value="GBP">GBP</option>
                 <option value="HKD">HKD</option>
                 <option value="TWD">TWD</option>
+                <option value="JPY">JPY</option>
+                <option value="AUD">AUD</option>
+                <option value="SGD">SGD</option>
               </select>
             </div>
             <div>
+              <label for="homeAirport">Default Home Airport</label>
+              <input id="homeAirport" maxlength="11" placeholder="e.g. YYZ or JFK,EWR" oninput="this.value = this.value.toUpperCase(); markDirty()" />
+            </div>
+            <div>
               <label for="alertSensitivity">Alert Sensitivity</label>
-              <select id="alertSensitivity" onchange="onSensitivityChanged()">
+              <select id="alertSensitivity" onchange="markDirty(); onSensitivityChanged()">
                 <option value="5">More alerts (~5% below average)</option>
                 <option value="10" selected>Normal — Good deals (~10% below average)</option>
                 <option value="15">Big drops only (~15% below average)</option>
               </select>
             </div>
-            <div>
-              <label for="telegramChatId">Telegram Chat ID (optional)</label>
-              <input id="telegramChatId" placeholder="e.g. 123456789" />
+          </div>
+          <details class="drawer" id="telegramDrawer" style="margin-top: 12px;">
+            <summary>
+              <span>📱 Telegram Instant Alerts (optional)</span>
+              <span class="drawer-chevron">▸</span>
+            </summary>
+            <div class="drawer-body">
+              <div class="grid">
+                <div>
+                  <label for="telegramChatId">Telegram Chat ID</label>
+                  <input id="telegramChatId" placeholder="e.g. 123456789" oninput="markDirty()" />
+                </div>
+              </div>
+              <div class="price-hint" style="margin-top: 8px;">
+                Get your Chat ID from <strong>@userinfobot</strong> on Telegram and tap <strong>Start</strong> on your Fare Scout bot.
+              </div>
             </div>
-          </div>
-          <div class="price-hint" style="margin-top: 8px;">
-            Optional Telegram alerts: get your Chat ID from <strong>@userinfobot</strong> on Telegram and tap <strong>Start</strong> on your Fare Scout bot.
-          </div>
+          </details>
           <div id="connectorPanel" class="hidden" style="margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border);">
             <div class="route-header" style="margin-bottom: 10px;">
               <strong>AI Agent Connector (Claude &amp; Gemini · OAuth 2.1)</strong>
@@ -421,8 +486,14 @@
             </select>
           </div>
           <div class="ai-row">
-            <input id="aiTripPrompt" maxlength="350" placeholder="e.g. Toronto to Churchill in early Nov for 5 days, or select a route above to edit it" onkeydown="if(event.key==='Enter') parseTripWithAI()" />
+            <input id="aiTripPrompt" maxlength="350" placeholder="e.g. Tokyo in May for 10-14 days, nonstop, Star Alliance" onkeydown="if(event.key==='Enter') parseTripWithAI()" />
             <button type="button" class="btn-primary" id="aiParseBtn" onclick="parseTripWithAI()">✨ Auto-Fill Route</button>
+          </div>
+          <div class="ai-chips">
+            <span style="font-size:0.72rem;color:var(--muted);">Try:</span>
+            <button type="button" class="ai-chip" onclick="useAiExample('Tokyo in May for 10-14 days, nonstop')">Tokyo 10–14 days nonstop</button>
+            <button type="button" class="ai-chip" onclick="useAiExample('Fly into Istanbul in Sep, return from Athens 2 weeks later')">Open-jaw Istanbul / Athens</button>
+            <button type="button" class="ai-chip" onclick="useAiExample('Business class to London in Oct for 7 days, Star Alliance, no red-eyes')">Business to London · Star Alliance</button>
           </div>
           <div id="aiParseStatus" class="hidden"></div>
         </div>
@@ -441,6 +512,11 @@
       Airport data by <a href="https://ourairports.com/data/" target="_blank" rel="noopener noreferrer">OurAirports</a> · <a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms</a> · <a href="https://github.com/kokkkkk/fare-scout" target="_blank" rel="noopener noreferrer">GitHub</a>
       <div style="margin-top:6px;font-size:0.74rem;opacity:0.8;">Some booking links are affiliate links that help keep Fare Scout free at no extra cost to you.</div>
     </div>
+  </div>
+  <div id="unsavedBar" class="unsaved-bar hidden" role="region" aria-label="Unsaved changes">
+    <span>You have unsaved changes</span>
+    <button type="button" class="btn-secondary" style="padding:6px 11px;font-size:0.8rem;" onclick="discardChanges()">Discard</button>
+    <button type="button" class="btn-primary" style="padding:6px 13px;font-size:0.8rem;" onclick="saveAll()">Save Changes</button>
   </div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
@@ -462,6 +538,115 @@
     let toastTimer = null;
     let activeTab = "dashboard";
     let dashboardCharts = [];
+    let hasUnsavedChanges = false;
+    let savedStateSnapshot = null;
+    let userHomeAirport = "";
+    let instantCheckQuota = null;
+
+    function normalizeRouteForSnapshot(r) {
+      const isMulti = Array.isArray(r.legs) && r.legs.length > 0;
+      return {
+        id: r.id || null,
+        name: String(r.name || "").trim(),
+        origin: isMulti ? "" : splitCodes(r.origin || r.origins).join(","),
+        destination: isMulti ? "" : splitCodes(r.destination || r.destinations).join(","),
+        depart_date: isMulti ? "" : String(r.depart_date || "").trim(),
+        depart_date_end: isMulti ? "" : String(r.depart_date_end || "").trim(),
+        trip_days: isMulti ? null : (Number(r.trip_days) > 0 ? Math.round(Number(r.trip_days)) : null),
+        trip_days_max: isMulti ? null : (Number(r.trip_days_max) > 0 ? Math.round(Number(r.trip_days_max)) : null),
+        return_date: isMulti ? "" : String(r.return_date || "").trim(),
+        legs: isMulti
+          ? r.legs.map(l => ({
+              origin: splitCodes(l.origin).join(","),
+              destination: splitCodes(l.destination).join(","),
+              depart_date: String(l.depart_date || "").trim(),
+              checked_bags: Number(l.checked_bags || 0),
+            }))
+          : [],
+        extra_legs: (Array.isArray(r.extra_legs) ? r.extra_legs : []).map(ex => ({
+          mode: String(ex.mode || "train").toLowerCase(),
+          round_trip: ex.round_trip !== false,
+          from: String(ex.from || "").trim(),
+          to: String(ex.to || "").trim(),
+          price: Number(ex.price) > 0 ? Number(ex.price) : null,
+          url: String(ex.url || "").trim(),
+        })),
+        max_stops: (r.max_stops !== null && r.max_stops !== undefined && r.max_stops !== "") ? Number(r.max_stops) : null,
+        travel_class: Number(r.travel_class || 1),
+        adults: Number(r.adults || 1),
+        include_airlines: normalizeAirlineCodes(r.include_airlines),
+        exclude_airlines: normalizeAirlineCodes(r.exclude_airlines),
+        max_duration: Number(r.max_duration) >= 60 ? Math.round(Number(r.max_duration)) : null,
+        outbound_times: String(r.outbound_times || "").trim(),
+        carry_on_bags: Number(r.carry_on_bags || 0),
+        checked_bags_outbound: Number(r.checked_bags_outbound ?? r.checked_bags ?? 0),
+        checked_bags_return: Number(r.checked_bags_return ?? r.checked_bags ?? 0),
+        fallback_target_price: Number(r.fallback_target_price) > 0 ? Number(r.fallback_target_price) : null,
+        booked_price: Number(r.booked_price) > 0 ? Number(r.booked_price) : null,
+        is_paused: Boolean(r.is_paused),
+      };
+    }
+
+    function serializeCurrentState() {
+      const val = (id) => {
+        const el = document.getElementById(id);
+        return el ? String(el.value || "").trim() : "";
+      };
+      return JSON.stringify({
+        alert_email: val("alertEmail"),
+        currency: val("currency") || "CAD",
+        home_airport: val("homeAirport").toUpperCase(),
+        alert_sensitivity: val("alertSensitivity") || "10",
+        telegram_chat_id: val("telegramChatId"),
+        routes: routes.map(normalizeRouteForSnapshot),
+      });
+    }
+
+    function markDirty() {
+      hasUnsavedChanges = savedStateSnapshot !== null
+        ? serializeCurrentState() !== savedStateSnapshot
+        : true;
+      const bar = document.getElementById("unsavedBar");
+      if (bar) bar.classList.toggle("hidden", !hasUnsavedChanges);
+    }
+
+    function clearDirty() {
+      savedStateSnapshot = serializeCurrentState();
+      hasUnsavedChanges = false;
+      const bar = document.getElementById("unsavedBar");
+      if (bar) bar.classList.add("hidden");
+    }
+
+    async function discardChanges() {
+      clearDirty();
+      await loadUserData();
+      showToast("Discarded unsaved changes.", false);
+    }
+
+    function useAiExample(text) {
+      const el = document.getElementById("aiTripPrompt");
+      if (el) {
+        el.value = text;
+        el.focus();
+      }
+    }
+
+    if (typeof window !== "undefined" && window.addEventListener) {
+      window.addEventListener("beforeunload", (e) => {
+        if (hasUnsavedChanges) {
+          e.preventDefault();
+          e.returnValue = "";
+        }
+      });
+    }
+    if (typeof document !== "undefined" && document.addEventListener) {
+      document.addEventListener("click", (e) => {
+        if (e.target && e.target.closest && e.target.closest(".airport-picker")) return;
+        if (document.querySelectorAll) {
+          document.querySelectorAll(".airport-results").forEach(el => { el.innerHTML = ""; });
+        }
+      });
+    }
 
     function switchTab(tab) {
       activeTab = tab;
@@ -590,7 +775,7 @@
       return "CAD";
     }
 
-    const FALLBACK_FX_FROM_CAD = { CAD: 1, USD: 0.72, EUR: 0.67, GBP: 0.57, HKD: 5.6, TWD: 23.2, JPY: 110 };
+    const FALLBACK_FX_FROM_CAD = { CAD: 1, USD: 0.72, EUR: 0.67, GBP: 0.57, HKD: 5.6, TWD: 23.2, JPY: 110, AUD: 1.12, SGD: 0.97 };
     let fxRatesFromCad = { ...FALLBACK_FX_FROM_CAD };
     let fxLoaded = false;
     let publicDisplayCurrency = detectVisitorCurrency();
@@ -672,6 +857,125 @@
       return `<svg class="trend-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${coords}" /></svg>`;
     }
 
+    function parsePublicRouteDraft(routeKey, meta) {
+      const parts = String(routeKey || "").split("|");
+      if (parts[0] === "SIMPLE" && parts.length >= 6) {
+        return {
+          name: meta.title,
+          origin: parts[1],
+          destination: parts[2],
+          depart_date: parts[3],
+          return_date: parts[4] === "ONEWAY" ? "" : parts[4],
+        };
+      }
+      if (parts[0] === "RANGE" && parts.length >= 6) {
+        const [dStart, dEnd] = parts[3].split("..");
+        const lenMatch = /^(\d+)(?:-(\d+))?D$/.exec(parts[4] || "");
+        return {
+          name: meta.title,
+          origin: parts[1],
+          destination: parts[2],
+          depart_date: dStart || "",
+          depart_date_end: dEnd || "",
+          trip_days: lenMatch ? Number(lenMatch[1]) : null,
+          trip_days_max: lenMatch && lenMatch[2] ? Number(lenMatch[2]) : null,
+          _dateRangeMode: true,
+        };
+      }
+      if (parts[0] === "MULTI" && parts.length >= 3) {
+        const legs = parts[1].split(";").map(seg => {
+          const [pair, dt] = seg.split("@");
+          const [orig, dest] = (pair || "").split("-");
+          return { origin: orig || "", destination: dest || "", depart_date: dt || "", checked_bags: 0 };
+        }).filter(l => l.origin && l.destination);
+        if (legs.length >= 2) return { name: meta.title, legs };
+      }
+      return null;
+    }
+
+    function selectPublicTrendToTrack(encodedKey) {
+      const key = decodeURIComponent(encodedKey || "");
+      const meta = parsePublicRouteKey(key);
+      if (!meta) return;
+      const draft = parsePublicRouteDraft(key, meta);
+      if (draft && window.sessionStorage) {
+        try { window.sessionStorage.setItem("fs_pending_route", JSON.stringify(draft)); } catch (_) {}
+      }
+      renderPendingTrendBanner();
+      document.getElementById("googleSignInBtn")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+
+    function renderPendingTrendBanner() {
+      const banner = document.getElementById("pendingRouteBanner");
+      const textEl = document.getElementById("pendingRouteText");
+      if (!banner || !textEl || !window.sessionStorage) return;
+      try {
+        const raw = window.sessionStorage.getItem("fs_pending_route");
+        if (!raw) { banner.classList.add("hidden"); return; }
+        const draft = JSON.parse(raw);
+        if (draft && draft.name) {
+          textEl.textContent = `✈️ Sign in to track ${draft.name} automatically`;
+          banner.classList.remove("hidden");
+        }
+      } catch (_) {}
+    }
+
+    function clearPendingTrendRoute() {
+      try { if (window.sessionStorage) window.sessionStorage.removeItem("fs_pending_route"); } catch (_) {}
+      const banner = document.getElementById("pendingRouteBanner");
+      if (banner) banner.classList.add("hidden");
+    }
+
+    function applyPendingTrendRouteIfAny() {
+      if (!window.sessionStorage) return false;
+      try {
+        const raw = window.sessionStorage.getItem("fs_pending_route");
+        if (!raw) return false;
+        window.sessionStorage.removeItem("fs_pending_route");
+        const draft = JSON.parse(raw);
+        if (!draft || !draft.name) return false;
+        if (routes.length >= userMaxRoutes) {
+          showToast(`Signed in! Route limit reached (${routes.length}/${userMaxRoutes}) — remove a route to add ${draft.name}.`, true);
+          return false;
+        }
+        routes.push({
+          name: draft.name,
+          origin: draft.origin || "",
+          destination: draft.destination || "",
+          depart_date: draft.depart_date || "",
+          depart_date_end: draft.depart_date_end || "",
+          trip_days: draft.trip_days || null,
+          trip_days_max: draft.trip_days_max || null,
+          return_date: draft.return_date || "",
+          legs: draft.legs || undefined,
+          extra_legs: [],
+          max_stops: null,
+          travel_class: 1,
+          adults: 1,
+          include_airlines: "",
+          exclude_airlines: "",
+          max_duration: null,
+          outbound_times: "",
+          carry_on_bags: 1,
+          checked_bags: 0,
+          checked_bags_outbound: 0,
+          checked_bags_return: 0,
+          fallback_target_price: null,
+          booked_price: null,
+          is_paused: false,
+          _dateRangeMode: Boolean(draft._dateRangeMode),
+        });
+        expandedRouteIdx = routes.length - 1;
+        markDirty();
+        renderRoutes();
+        switchTab("settings");
+        showToast(`✓ Pre-filled ${draft.name} from Live Trends — click Save Changes to start tracking!`, false);
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
     function renderPublicLiveTrends() {
       const section = document.getElementById("publicTrendsSection");
       const grid = document.getElementById("publicTrendsGrid");
@@ -688,7 +992,7 @@
         const latest = convertCurrency(info.prices[info.prices.length - 1], meta.currency, targetCurr);
         const lowest = convertCurrency(Math.min(...info.prices), meta.currency, targetCurr);
         const isDeal = info.latestTypicalLow && info.prices[info.prices.length - 1] <= info.latestTypicalLow;
-        cards.push(`<div class="trend-card" onclick="document.getElementById('googleSignInBtn')?.scrollIntoView({behavior:'smooth',block:'center'})">
+        cards.push(`<div class="trend-card" onclick="selectPublicTrendToTrack('${encodeURIComponent(key)}')">
           <div class="trend-route">${escapeHtml(meta.title)} <span style="font-size:0.74rem;font-weight:500;color:var(--muted);">(${escapeHtml(meta.codes)})</span></div>
           <div class="trend-sched">${escapeHtml(meta.schedule)}</div>
           <div class="trend-price-row">
@@ -702,6 +1006,7 @@
         grid.innerHTML = cards.join("");
         section.classList.remove("hidden");
       }
+      renderPendingTrendBanner();
     }
 
     async function loadPublicLiveTrends() {
@@ -894,6 +1199,7 @@
       document.getElementById(`${id}-results`).innerHTML = "";
       document.getElementById(id).value = "";
       document.getElementById(id).focus();
+      markDirty();
       refreshRouteHint(routeIdx);
     }
 
@@ -906,12 +1212,291 @@
       document.getElementById(`${id}-selected`).innerHTML = String(target[field]).split(",").filter(Boolean).map(value =>
         `<span class="airport-chip">${escapeHtml(value)}<button type="button" aria-label="Remove ${escapeHtml(value)}" onclick="removeAirport(${routeIdx}, ${legIdx === null ? "null" : legIdx}, '${field}', '${escapeHtml(value)}')">x</button></span>`
       ).join("");
+      markDirty();
       refreshRouteHint(routeIdx);
     }
 
     function splitCodes(value) {
       const raw = Array.isArray(value) ? value.join(",") : String(value || "");
       return raw.split(",").map(s => s.trim().toUpperCase()).filter(Boolean);
+    }
+
+    const AIRLINE_DIRECTORY = [
+      { code: "STAR_ALLIANCE", name: "Star Alliance", alliance: "Alliance", isAlliance: true },
+      { code: "ONEWORLD", name: "oneworld", alliance: "Alliance", isAlliance: true },
+      { code: "SKYTEAM", name: "SkyTeam", alliance: "Alliance", isAlliance: true },
+      { code: "AC", name: "Air Canada", alliance: "Star Alliance" },
+      { code: "WS", name: "WestJet", alliance: "" },
+      { code: "PD", name: "Porter Airlines", alliance: "" },
+      { code: "TS", name: "Air Transat", alliance: "" },
+      { code: "F8", name: "Flair Airlines", alliance: "Low-cost" },
+      { code: "MO", name: "Calm Air", alliance: "Regional" },
+      { code: "UA", name: "United Airlines", alliance: "Star Alliance" },
+      { code: "DL", name: "Delta Air Lines", alliance: "SkyTeam" },
+      { code: "AA", name: "American Airlines", alliance: "oneworld" },
+      { code: "AS", name: "Alaska Airlines", alliance: "oneworld" },
+      { code: "B6", name: "JetBlue", alliance: "" },
+      { code: "WN", name: "Southwest Airlines", alliance: "Low-cost" },
+      { code: "NK", name: "Spirit Airlines", alliance: "Low-cost" },
+      { code: "F9", name: "Frontier Airlines", alliance: "Low-cost" },
+      { code: "HA", name: "Hawaiian Airlines", alliance: "" },
+      { code: "BA", name: "British Airways", alliance: "oneworld" },
+      { code: "VS", name: "Virgin Atlantic", alliance: "SkyTeam" },
+      { code: "LH", name: "Lufthansa", alliance: "Star Alliance" },
+      { code: "LX", name: "SWISS", alliance: "Star Alliance" },
+      { code: "OS", name: "Austrian Airlines", alliance: "Star Alliance" },
+      { code: "SN", name: "Brussels Airlines", alliance: "Star Alliance" },
+      { code: "AF", name: "Air France", alliance: "SkyTeam" },
+      { code: "KL", name: "KLM", alliance: "SkyTeam" },
+      { code: "IB", name: "Iberia", alliance: "oneworld" },
+      { code: "TP", name: "TAP Air Portugal", alliance: "Star Alliance" },
+      { code: "TK", name: "Turkish Airlines", alliance: "Star Alliance" },
+      { code: "LO", name: "LOT Polish Airlines", alliance: "Star Alliance" },
+      { code: "AZ", name: "ITA Airways", alliance: "SkyTeam" },
+      { code: "SK", name: "SAS Scandinavian", alliance: "SkyTeam" },
+      { code: "AY", name: "Finnair", alliance: "oneworld" },
+      { code: "EI", name: "Aer Lingus", alliance: "" },
+      { code: "FI", name: "Icelandair", alliance: "" },
+      { code: "A3", name: "Aegean Airlines", alliance: "Star Alliance" },
+      { code: "FR", name: "Ryanair", alliance: "Low-cost" },
+      { code: "U2", name: "easyJet", alliance: "Low-cost" },
+      { code: "W6", name: "Wizz Air", alliance: "Low-cost" },
+      { code: "VY", name: "Vueling", alliance: "Low-cost" },
+      { code: "NH", name: "ANA (All Nippon Airways)", alliance: "Star Alliance" },
+      { code: "JL", name: "Japan Airlines (JAL)", alliance: "oneworld" },
+      { code: "KE", name: "Korean Air", alliance: "SkyTeam" },
+      { code: "OZ", name: "Asiana Airlines", alliance: "Star Alliance" },
+      { code: "CX", name: "Cathay Pacific", alliance: "oneworld" },
+      { code: "BR", name: "EVA Air", alliance: "Star Alliance" },
+      { code: "CI", name: "China Airlines", alliance: "SkyTeam" },
+      { code: "JX", name: "STARLUX Airlines", alliance: "" },
+      { code: "SQ", name: "Singapore Airlines", alliance: "Star Alliance" },
+      { code: "TG", name: "Thai Airways", alliance: "Star Alliance" },
+      { code: "MH", name: "Malaysia Airlines", alliance: "oneworld" },
+      { code: "PR", name: "Philippine Airlines", alliance: "" },
+      { code: "VN", name: "Vietnam Airlines", alliance: "SkyTeam" },
+      { code: "QF", name: "Qantas", alliance: "oneworld" },
+      { code: "NZ", name: "Air New Zealand", alliance: "Star Alliance" },
+      { code: "EK", name: "Emirates", alliance: "" },
+      { code: "QR", name: "Qatar Airways", alliance: "oneworld" },
+      { code: "EY", name: "Etihad Airways", alliance: "" },
+      { code: "SV", name: "Saudia", alliance: "SkyTeam" },
+      { code: "RJ", name: "Royal Jordanian", alliance: "oneworld" },
+      { code: "MS", name: "EgyptAir", alliance: "Star Alliance" },
+      { code: "ET", name: "Ethiopian Airlines", alliance: "Star Alliance" },
+      { code: "LA", name: "LATAM Airlines", alliance: "" },
+      { code: "AV", name: "Avianca", alliance: "Star Alliance" },
+      { code: "CM", name: "Copa Airlines", alliance: "Star Alliance" },
+      { code: "AM", name: "Aeromexico", alliance: "SkyTeam" },
+      { code: "AI", name: "Air India", alliance: "Star Alliance" },
+      { code: "6E", name: "IndiGo", alliance: "Low-cost" },
+      { code: "ZG", name: "ZIPAIR", alliance: "Low-cost" },
+    ];
+
+    function friendlyAirlineLabel(code) {
+      const upper = String(code || "").trim().toUpperCase();
+      const hit = AIRLINE_DIRECTORY.find(a => a.code === upper);
+      return hit ? (hit.isAlliance ? hit.name : `${hit.name} (${hit.code})`) : upper;
+    }
+
+    function airlineField(routeIdx, field, label, value, allowAlliances = false) {
+      const id = `airline-${routeIdx}-${field}`;
+      const selected = normalizeAirlineCodes(value).split(",").filter(Boolean);
+      const placeholder = allowAlliances
+        ? "Type airline or alliance (e.g. Air Canada, Star Alliance)"
+        : "Type airline to avoid (e.g. Flair, Spirit, Ryanair)";
+      return `<div class="airport-picker">
+        <label for="${id}">${label}</label>
+        <input id="${id}" type="search" autocomplete="off"
+          placeholder="${placeholder}"
+          oninput="searchAirlines(${routeIdx}, '${field}', ${allowAlliances})"
+          onfocus="searchAirlines(${routeIdx}, '${field}', ${allowAlliances})"
+          onkeydown="handleAirlineKeydown(event, ${routeIdx}, '${field}', ${allowAlliances})" />
+        <div class="airport-results" id="${id}-results" role="listbox"></div>
+        <div class="selected-airports" id="${id}-selected">
+          ${selected.map(code => `<span class="airport-chip">${escapeHtml(friendlyAirlineLabel(code))}<button type="button" aria-label="Remove ${escapeHtml(code)}" onclick="removeAirline(${routeIdx}, '${field}', '${escapeHtml(code)}')">x</button></span>`).join("")}
+        </div>
+      </div>`;
+    }
+
+    function searchAirlines(routeIdx, field, allowAlliances = false) {
+      const id = `airline-${routeIdx}-${field}`;
+      const input = document.getElementById(id);
+      const results = document.getElementById(`${id}-results`);
+      if (!input || !results) return;
+      const query = normalizeSearch(input.value);
+      if (!query) {
+        if (!allowAlliances) { results.innerHTML = ""; return; }
+        const quick = AIRLINE_DIRECTORY.filter(a => a.isAlliance);
+        const cur = normalizeAirlineCodes(routes[routeIdx] && routes[routeIdx][field]).split(",").filter(Boolean);
+        results.innerHTML = quick.map(a => `
+          <button type="button" class="airport-result" role="option" ${cur.includes(a.code) ? "disabled" : ""}
+            onclick="selectAirline(${routeIdx}, '${field}', '${escapeHtml(a.code)}')">
+            ${escapeHtml(a.name)}
+            <small>Alliance</small>
+          </button>`).join("");
+        return;
+      }
+
+      const terms = query.split(" ");
+      const cur = normalizeAirlineCodes(routes[routeIdx] && routes[routeIdx][field]).split(",").filter(Boolean);
+      const matches = AIRLINE_DIRECTORY.filter(a => {
+        if (!allowAlliances && a.isAlliance) return false;
+        const searchable = normalizeSearch(`${a.name} ${a.code} ${a.alliance || ""}`);
+        return terms.every(t => searchable.includes(t));
+      }).sort((a, b) => {
+        const aExact = normalizeSearch(a.code) === query ? 0 : (normalizeSearch(a.name).startsWith(query) ? 1 : 2);
+        const bExact = normalizeSearch(b.code) === query ? 0 : (normalizeSearch(b.name).startsWith(query) ? 1 : 2);
+        return aExact - bExact || a.name.localeCompare(b.name);
+      });
+
+      const rawCode = input.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+      if (!matches.length) {
+        if (rawCode.length === 2 && !cur.includes(rawCode)) {
+          results.innerHTML = `<button type="button" class="airport-result" role="option" onclick="selectAirline(${routeIdx}, '${field}', '${escapeHtml(rawCode)}')">
+            Use IATA code: <strong>${escapeHtml(rawCode)}</strong>
+            <small>Custom 2-letter airline code</small>
+          </button>`;
+        } else {
+          results.innerHTML = "<div class='airport-result'>No matching airlines found. You can also type a 2-letter IATA code (e.g. AC).</div>";
+        }
+        return;
+      }
+
+      results.innerHTML = matches.slice(0, 12).map(a => `
+        <button type="button" class="airport-result" role="option" ${cur.includes(a.code) ? "disabled" : ""}
+          onclick="selectAirline(${routeIdx}, '${field}', '${escapeHtml(a.code)}')">
+          ${escapeHtml(a.name)}${a.isAlliance ? "" : ` (${escapeHtml(a.code)})`}
+          ${a.alliance ? `<small>${escapeHtml(a.alliance)}</small>` : ""}
+        </button>`).join("");
+    }
+
+    function handleAirlineKeydown(event, routeIdx, field, allowAlliances) {
+      const id = `airline-${routeIdx}-${field}`;
+      if (event.key === "Escape") {
+        const res = document.getElementById(`${id}-results`);
+        if (res) res.innerHTML = "";
+        return;
+      }
+      if (event.key === "Enter") {
+        event.preventDefault();
+        const input = document.getElementById(id);
+        const raw = (input ? input.value : "").trim().toUpperCase().replace(/[^A-Z0-9_]/g, "");
+        if ((allowAlliances && ["STAR_ALLIANCE", "ONEWORLD", "SKYTEAM"].includes(raw)) || raw.length === 2) {
+          selectAirline(routeIdx, field, raw);
+        }
+      }
+    }
+
+    function selectAirline(routeIdx, field, code) {
+      const r = routes[routeIdx];
+      if (!r) return;
+      const selected = normalizeAirlineCodes(r[field]).split(",").filter(Boolean);
+      if (!selected.includes(code)) selected.push(code);
+      r[field] = selected.join(",");
+      if (field === "include_airlines" && r[field]) r.exclude_airlines = "";
+      if (field === "exclude_airlines" && r[field]) r.include_airlines = "";
+      const id = `airline-${routeIdx}-${field}`;
+      const selEl = document.getElementById(`${id}-selected`);
+      if (selEl) {
+        selEl.innerHTML = selected.map(c =>
+          `<span class="airport-chip">${escapeHtml(friendlyAirlineLabel(c))}<button type="button" aria-label="Remove ${escapeHtml(c)}" onclick="removeAirline(${routeIdx}, '${field}', '${escapeHtml(c)}')">x</button></span>`
+        ).join("");
+      }
+      const otherField = field === "include_airlines" ? "exclude_airlines" : "include_airlines";
+      const otherSelEl = document.getElementById(`airline-${routeIdx}-${otherField}-selected`);
+      if (otherSelEl && !r[otherField]) otherSelEl.innerHTML = "";
+      const resEl = document.getElementById(`${id}-results`);
+      if (resEl) resEl.innerHTML = "";
+      const inp = document.getElementById(id);
+      if (inp) { inp.value = ""; inp.focus(); }
+      markDirty();
+      refreshRouteHint(routeIdx);
+    }
+
+    function removeAirline(routeIdx, field, code) {
+      const r = routes[routeIdx];
+      if (!r) return;
+      const selected = normalizeAirlineCodes(r[field]).split(",").filter(c => c && c !== code);
+      r[field] = selected.join(",");
+      const id = `airline-${routeIdx}-${field}`;
+      const selEl = document.getElementById(`${id}-selected`);
+      if (selEl) {
+        selEl.innerHTML = selected.map(c =>
+          `<span class="airport-chip">${escapeHtml(friendlyAirlineLabel(c))}<button type="button" aria-label="Remove ${escapeHtml(c)}" onclick="removeAirline(${routeIdx}, '${field}', '${escapeHtml(c)}')">x</button></span>`
+        ).join("");
+      }
+      markDirty();
+      refreshRouteHint(routeIdx);
+    }
+
+    function normalizeAirlineCodes(value) {
+      if (!value) return "";
+      const raw = Array.isArray(value) ? value.join(",") : String(value);
+      const tokens = [];
+      for (const part of raw.split(",")) {
+        const code = part.trim().toUpperCase().replace(/[^A-Z0-9_]/g, "");
+        if (["STAR_ALLIANCE", "ONEWORLD", "SKYTEAM"].includes(code) || (code.length >= 2 && code.length <= 3)) {
+          if (!tokens.includes(code)) tokens.push(code);
+        }
+      }
+      return tokens.sort().join(",");
+    }
+
+    function cabinClassLabel(val) {
+      const n = Number(val || 1);
+      if (n === 2) return "Premium Economy";
+      if (n === 3) return "Business";
+      if (n === 4) return "First";
+      return "Economy";
+    }
+
+    function isRouteExpired(route) {
+      const today = new Date().toISOString().slice(0, 10);
+      if (Array.isArray(route.legs) && route.legs.length > 0) {
+        const dates = route.legs.map(l => String(l.depart_date || "").trim()).filter(Boolean);
+        return dates.length > 0 && dates.every(d => d < today);
+      }
+      const endDate = String(route.depart_date_end || route.depart_date || "").trim();
+      return Boolean(endDate) && endDate < today;
+    }
+
+    function daysUntilDeparture(route) {
+      const firstDate = (Array.isArray(route.legs) && route.legs.length > 0)
+        ? String(route.legs[0].depart_date || "").trim()
+        : String(route.depart_date || "").trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(firstDate)) return null;
+      const now = new Date();
+      const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+      const [y, m, d] = firstDate.split("-").map(Number);
+      const depUtc = Date.UTC(y, m - 1, d);
+      return Math.round((depUtc - todayUtc) / 86400000);
+    }
+
+    function routeFilterSummaryPills(route) {
+      const pills = [];
+      const cls = Number(route.travel_class || 1);
+      if (cls > 1) pills.push({ text: cabinClassLabel(cls), cls: "" });
+      const adults = Number(route.adults || 1);
+      if (adults > 1) pills.push({ text: `${adults} adults`, cls: "" });
+      if (route.max_stops !== null && route.max_stops !== undefined && route.max_stops !== "") {
+        const ms = Number(route.max_stops);
+        pills.push({ text: ms === 0 ? "Nonstop" : `≤${ms} stop${ms > 1 ? "s" : ""}`, cls: "" });
+      }
+      const inc = normalizeAirlineCodes(route.include_airlines);
+      const exc = inc ? "" : normalizeAirlineCodes(route.exclude_airlines);
+      if (inc) pills.push({ text: inc.replace("_", " "), cls: "" });
+      else if (exc) pills.push({ text: `No ${exc}`, cls: "" });
+      if (Number(route.max_duration) >= 60) pills.push({ text: `≤${Math.round(Number(route.max_duration) / 60)}h`, cls: "" });
+      if (route.outbound_times) pills.push({ text: "Time filter", cls: "" });
+      const ob = Number(route.checked_bags_outbound ?? route.checked_bags ?? 0);
+      const rb = Number(route.checked_bags_return ?? route.checked_bags ?? 0);
+      if (!Array.isArray(route.legs) && (ob > 0 || rb > 0)) {
+        pills.push({ text: ob === rb ? `${ob} checked` : `${ob}/${rb} checked`, cls: "" });
+      }
+      if (Number(route.booked_price) > 0) pills.push({ text: `Booked ${Math.round(route.booked_price)}`, cls: "good" });
+      if (route.is_paused) pills.push({ text: "Paused", cls: "warn" });
+      return pills;
     }
 
     function expandedSeriesKeys(route, currency) {
@@ -926,7 +1511,18 @@
         rawBags !== null && rawBags !== undefined && rawBags !== "" && [1, 2].includes(Number(rawBags))
           ? `|B${Number(rawBags)}`
           : "";
-      const filterSuffix = `${stopsSuffix}${bagsSuffix}`;
+      const rawClass = Number(route.travel_class);
+      const classSuffix = [2, 3, 4].includes(rawClass) ? `|C${rawClass}` : "";
+      const rawAdults = Number(route.adults);
+      const adultsSuffix = Number.isFinite(rawAdults) && rawAdults >= 2 && rawAdults <= 9 ? `|A${Math.round(rawAdults)}` : "";
+      const incAir = normalizeAirlineCodes(route.include_airlines);
+      const excAir = incAir ? "" : normalizeAirlineCodes(route.exclude_airlines);
+      const airSuffix = incAir ? `|IN=${incAir}` : (excAir ? `|EX=${excAir}` : "");
+      const rawDur = Number(route.max_duration);
+      const durSuffix = Number.isFinite(rawDur) && rawDur >= 60 && rawDur <= 3000 ? `|D${Math.round(rawDur)}` : "";
+      const rawTime = String(route.outbound_times || "").trim();
+      const timeSuffix = /^\d{1,2},\d{1,2}$/.test(rawTime) ? `|T${rawTime}` : "";
+      const filterSuffix = `${stopsSuffix}${bagsSuffix}${classSuffix}${adultsSuffix}${airSuffix}${durSuffix}${timeSuffix}`;
       if (Array.isArray(route.legs) && route.legs.length > 0) {
         const parts = route.legs.map(leg => {
           const orig = splitCodes(leg.origin).join(",");
@@ -950,7 +1546,13 @@
         for (const d of destinations) {
           if (departEnd) {
             const tripDays = Number(route.trip_days);
-            const lenPart = Number.isFinite(tripDays) && tripDays > 0 ? `${Math.round(tripDays)}D` : "ONEWAY";
+            const tripDaysMax = Number(route.trip_days_max);
+            let lenPart = "ONEWAY";
+            if (Number.isFinite(tripDays) && tripDays > 0) {
+              lenPart = Number.isFinite(tripDaysMax) && tripDaysMax > tripDays
+                ? `${Math.round(tripDays)}-${Math.round(tripDaysMax)}D`
+                : `${Math.round(tripDays)}D`;
+            }
             pairs.push({
               key: `RANGE|${o}|${d}|${depart}..${departEnd}|${lenPart}|${curr}${filterSuffix}`,
               label: multiPair ? `${o}-${d}` : null
@@ -968,19 +1570,21 @@
 
     function fallbackCandidateKeysForFilterChange(routeKey) {
       const key = String(routeKey || "");
-      const m = key.match(/^(.*?)(\|S[0-2])?(\|B[12])?$/);
+      const m = key.match(/^(.*?)(\|S[0-2])?(\|B[12])?(\|C[2-4])?(\|A[2-9])?(\|(?:IN|EX)=[^|]+)?(\|D\d+)?(\|T\d{1,2},\d{1,2})?$/);
       if (!m) return [];
       const base = m[1];
       const sPart = m[2] || "";
       const bPart = m[3] || "";
-      if (!sPart && !bPart) return [];
+      const extraParts = (m[4] || "") + (m[5] || "") + (m[6] || "") + (m[7] || "") + (m[8] || "");
+      if (!sPart && !bPart && !extraParts) return [];
       const out = [];
+      if (extraParts && (sPart || bPart)) out.push(`${base}${sPart}${bPart}`);
       if (sPart && bPart) {
         out.push(`${base}${sPart}`);
         out.push(`${base}${bPart}`);
       }
       out.push(base);
-      return out.filter(k => k && k !== key);
+      return [...new Set(out)].filter(k => k && k !== key);
     }
 
     function resolvePriceHistoryEntry(routeKey, historyMap = priceHistory) {
@@ -1064,6 +1668,7 @@
 
     function updateRouteName(idx, value) {
       routes[idx].name = value;
+      markDirty();
       refreshRouteHint(idx);
     }
 
@@ -1071,7 +1676,186 @@
       const trimmed = String(rawValue ?? "").trim();
       const parsed = trimmed === "" ? null : Number(trimmed);
       routes[idx].fallback_target_price = parsed && parsed > 0 ? parsed : null;
+      markDirty();
       refreshRouteHint(idx);
+    }
+
+    function openFirstTripPlanner() {
+      switchTab("settings");
+      const el = document.getElementById("aiTripPrompt");
+      if (el) el.focus();
+    }
+
+    function editRouteInSettings(routeIdx) {
+      expandedRouteIdx = routeIdx;
+      renderRoutes();
+      switchTab("settings");
+    }
+
+    async function toggleRoutePausedQuick(routeIdx) {
+      const r = routes[routeIdx];
+      if (!r) return;
+      r.is_paused = !r.is_paused;
+      if (supabaseClient && currentUser && r.id) {
+        const { error } = await supabaseClient
+          .from("routes")
+          .update({ is_paused: r.is_paused, updated_at: new Date().toISOString() })
+          .eq("id", r.id)
+          .eq("user_id", currentUser.id);
+        if (error) {
+          r.is_paused = !r.is_paused;
+          showToast("Could not update route status: " + error.message, true);
+          return;
+        }
+      } else {
+        markDirty();
+      }
+      renderRoutes();
+      renderDashboard();
+      showToast(r.is_paused ? `⏸️ Paused alerts for ${r.name}` : `▶ Resumed tracking for ${r.name}`, false);
+    }
+
+    async function promptBookedPriceQuick(routeIdx) {
+      const r = routes[routeIdx];
+      if (!r) return;
+      const curr = document.getElementById("currency").value || "CAD";
+      const currentVal = Number(r.booked_price) > 0 ? String(Math.round(r.booked_price)) : "";
+      const input = window.prompt(
+        `Track post-booking price drops for "${r.name}"?\nEnter the price you paid in ${curr} (or leave blank to clear):`,
+        currentVal
+      );
+      if (input === null) return;
+      const trimmed = input.trim();
+      const nextVal = trimmed === "" ? null : Number(trimmed);
+      if (trimmed !== "" && (!Number.isFinite(nextVal) || nextVal <= 0)) {
+        showToast("Enter a valid positive price.", true);
+        return;
+      }
+      const prevVal = r.booked_price;
+      r.booked_price = nextVal ? Math.round(nextVal) : null;
+      if (supabaseClient && currentUser && r.id) {
+        const { error } = await supabaseClient
+          .from("routes")
+          .update({ booked_price: r.booked_price, updated_at: new Date().toISOString() })
+          .eq("id", r.id)
+          .eq("user_id", currentUser.id);
+        if (error) {
+          r.booked_price = prevVal;
+          showToast("Could not save booked price: " + error.message, true);
+          return;
+        }
+      } else {
+        markDirty();
+      }
+      renderRoutes();
+      renderDashboard();
+      showToast(
+        r.booked_price
+          ? `🎫 Booked at ${r.booked_price} ${curr} — we'll alert you if it drops lower for flight credit!`
+          : `Cleared booked price for ${r.name}.`,
+        false
+      );
+    }
+
+    async function loadInstantCheckQuota() {
+      if (!supabaseClient || !currentUser) return;
+      try {
+        const { data: sessionData } = await supabaseClient.auth.getSession();
+        const token = sessionData && sessionData.session ? sessionData.session.access_token : "";
+        if (!token) return;
+        const res = await fetch("/api/check-route", {
+          method: "GET",
+          headers: { "Authorization": `Bearer ${token}` }
+        });
+        if (!res.ok) return;
+        const data = await res.json().catch(() => null);
+        if (data && typeof data.allowed === "boolean") {
+          instantCheckQuota = data;
+          if (activeTab === "dashboard") renderDashboard();
+        }
+      } catch (_) {}
+    }
+
+    async function checkRouteNow(routeIdx, routeKey, btnEl) {
+      const r = routes[routeIdx];
+      if (!r || !supabaseClient || !currentUser) return;
+      if (instantCheckQuota && instantCheckQuota.allowed === false) {
+        showToast(instantCheckQuota.reason || "Automatic twice-daily checks are still running. Instant checks resume when quota resets.", true);
+        return;
+      }
+      const currency = document.getElementById("currency").value || "CAD";
+      if (btnEl) { btnEl.disabled = true; btnEl.textContent = "Checking..."; }
+      try {
+        const { data: sessionData } = await supabaseClient.auth.getSession();
+        const token = sessionData && sessionData.session ? sessionData.session.access_token : "";
+        if (!token) throw new Error("Session expired. Please sign in again.");
+        const res = await fetch("/api/check-route", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+          body: JSON.stringify({ route: r, route_key: routeKey, currency })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (data && data.quota_protected) {
+          instantCheckQuota = {
+            configured: true,
+            allowed: false,
+            total_searches_left: data.total_searches_left,
+            reserved_for_scheduled: data.reserved_for_scheduled,
+            reason: data.error
+          };
+          renderDashboard();
+          showToast(data.error || "Instant search paused to protect scheduled daily tracking quota.", true);
+          return;
+        }
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        if (data.quota_status && typeof data.quota_status.allowed === "boolean") {
+          instantCheckQuota = data.quota_status;
+        }
+        if (data.configured && Number(data.price) > 0) {
+          if (!priceHistory[routeKey]) {
+            priceHistory[routeKey] = { prices: [], points: [], latestTypicalLow: null, latestDetails: null };
+          }
+          priceHistory[routeKey].prices.push(Number(data.price));
+          priceHistory[routeKey].points.push({
+            checkedAt: data.checked_at || new Date().toISOString(),
+            price: Number(data.price),
+            typicalLow: Number(data.typical_low) > 0 ? Number(data.typical_low) : null
+          });
+          if (Number(data.typical_low) > 0) priceHistory[routeKey].latestTypicalLow = Number(data.typical_low);
+          if (data.details) priceHistory[routeKey].latestDetails = data.details;
+          renderDashboard();
+          showToast(`⚡ Live price fetched: ${Math.round(data.price)} ${currency}`, false);
+        } else {
+          await loadPriceHistoryForRoutes();
+          renderDashboard();
+          showToast(data.message || "Checked latest shared cache. Scheduled runs execute at 9 AM / 9 PM EST.", false);
+        }
+      } catch (err) {
+        showToast("Instant check: " + err.message, true);
+      } finally {
+        if (btnEl) {
+          const isReserved = instantCheckQuota && instantCheckQuota.allowed === false;
+          btnEl.disabled = Boolean(isReserved);
+          btnEl.textContent = isReserved ? "⚡ Auto-Check Only" : "⚡ Check Now";
+        }
+      }
+    }
+
+    function renderCalendarHeatmap(bestDates, route, currency) {
+      if (!Array.isArray(bestDates) || !bestDates.length) return "";
+      const minPrice = Math.min(...bestDates.map(d => Number(d.price) || Infinity));
+      const sortedByDate = [...bestDates].sort((a, b) => String(a.depart || "").localeCompare(String(b.depart || "")));
+      const tiles = sortedByDate.map(item => {
+        const isCheapest = Number(item.price) <= minPrice * 1.03 || Boolean(item.low_price);
+        const bookUrl = buildGoogleFlightsFallbackUrl(route, currency, item.depart, item.return || null);
+        const dateStr = item.return ? `${item.depart.slice(5)} → ${item.return.slice(5)}` : item.depart.slice(5);
+        return `<a class="cal-tile ${isCheapest ? "cheapest" : ""}" href="${escapeHtml(bookUrl)}" target="_blank" rel="noopener noreferrer" title="Open ${escapeHtml(item.depart)} on Google Flights">
+          <span class="cal-tile-date">${escapeHtml(dateStr)}</span>
+          <span class="cal-tile-price">${isCheapest ? "🔥 " : ""}${Math.round(item.price)} ${escapeHtml(currency)}</span>
+        </a>`;
+      }).join("");
+      return `<div class="offers-title">📅 Price Calendar (${sortedByDate.length} cheapest dates · click any date to view)</div>
+        <div class="cal-grid">${tiles}</div>`;
     }
 
     async function onSettingsChanged() {
@@ -1128,7 +1912,13 @@
       }
       if (route.depart_date_end) {
         const days = Number(route.trip_days);
-        const lenLabel = Number.isFinite(days) && days > 0 ? `${Math.round(days)}-day round trip` : "One-way";
+        const daysMax = Number(route.trip_days_max);
+        let lenLabel = "One-way";
+        if (Number.isFinite(days) && days > 0) {
+          lenLabel = Number.isFinite(daysMax) && daysMax > days
+            ? `${Math.round(days)}–${Math.round(daysMax)}-day round trip`
+            : `${Math.round(days)}-day round trip`;
+        }
         return `${route.origin || ""}→${route.destination || ""} · Flexible: ${route.depart_date || ""} to ${route.depart_date_end} (${lenLabel})${bags}`;
       }
       return `${route.origin || ""}→${route.destination || ""} · ${route.depart_date || ""}${route.return_date ? " → " + route.return_date : " (One-way)"}${bags}`;
@@ -1442,7 +2232,13 @@
       container.innerHTML = "";
 
       if (!routes.length) {
-        container.innerHTML = `<div class="card"><div class="notice">No routes yet. Go to <strong>⚙️ Routes &amp; Settings</strong> to add your first flight!</div></div>`;
+        container.innerHTML = `<div class="card empty-hero">
+          <h3>✈️ Ready to track your next trip?</h3>
+          <p>Describe your trip in plain English with our AI Builder, or add an exact, flexible, or multi-city route manually. We'll watch prices twice daily and alert you when fares drop.</p>
+          <div class="actions" style="justify-content:center;">
+            <button type="button" class="btn-primary" onclick="openFirstTripPlanner()">✨ Plan Your First Trip</button>
+          </div>
+        </div>`;
         return;
       }
 
@@ -1450,24 +2246,37 @@
       const discountPct = Number(document.getElementById("alertSensitivity").value) || 10;
       let chartCounter = 0;
 
-      if (selectedDashRoute !== "all" && (typeof selectedDashRoute !== "number" || selectedDashRoute < 0 || selectedDashRoute >= routes.length)) {
-        selectedDashRoute = 0;
+      const activeIndices = [];
+      const pastIndices = [];
+      routes.forEach((r, idx) => {
+        if (isRouteExpired(r)) pastIndices.push(idx);
+        else activeIndices.push(idx);
+      });
+      const displayIndices = activeIndices.length ? activeIndices : pastIndices;
+
+      if (selectedDashRoute !== "all" && !displayIndices.includes(selectedDashRoute)) {
+        selectedDashRoute = displayIndices[0] ?? 0;
       }
 
-      // Render horizontal route-switcher pill bar when tracking 2+ routes
-      if (routes.length > 1) {
+      // Render horizontal route-switcher pill bar when tracking 2+ active routes
+      if (displayIndices.length > 1) {
         const pillBar = document.createElement("div");
         pillBar.className = "route-pill-bar";
         pillBar.setAttribute("role", "tablist");
-        const pillsHtml = routes.map((r, rIdx) => {
+        const pillsHtml = displayIndices.map(rIdx => {
+          const r = routes[rIdx];
           const sList = expandedSeriesKeys(r, currency);
           const firstEntry = sList.length ? resolvePriceHistoryEntry(sList[0].key).entry : null;
           const prices = firstEntry && firstEntry.prices ? firstEntry.prices : [];
           const latest = prices.length ? prices[prices.length - 1] : null;
           const manualTarget = Number(r.fallback_target_price) > 0 ? Number(r.fallback_target_price) : 0;
-          const targetVal = firstEntry && prices.length ? computeTargetInfo(firstEntry, manualTarget, discountPct).value : null;
-          const isDeal = latest !== null && targetVal !== null && latest <= targetVal;
-          const pricePill = latest !== null ? `${isDeal ? "🔥 " : ""}${Math.round(latest)} ${escapeHtml(currency)}` : "New";
+          const bookedPrice = Number(r.booked_price) > 0 ? Number(r.booked_price) : 0;
+          const targetVal = bookedPrice > 0
+            ? bookedPrice
+            : (firstEntry && prices.length ? computeTargetInfo(firstEntry, manualTarget, discountPct).value : null);
+          const isDeal = !r.is_paused && latest !== null && targetVal !== null && (bookedPrice > 0 ? latest < bookedPrice : latest <= targetVal);
+          const statusPrefix = r.is_paused ? "⏸️ " : (bookedPrice > 0 ? "🎫 " : (isDeal ? "🔥 " : ""));
+          const pricePill = latest !== null ? `${statusPrefix}${Math.round(latest)} ${escapeHtml(currency)}` : (r.is_paused ? "Paused" : "New");
           const isActive = selectedDashRoute === rIdx;
           const label = (r.name && r.name.trim()) ? r.name.trim() : `Route #${rIdx + 1}`;
           return `<button type="button" role="tab" class="route-pill ${isActive ? "active" : ""} ${isDeal ? "deal" : ""}" onclick="selectDashRoute(${rIdx})">
@@ -1476,17 +2285,26 @@
           </button>`;
         }).join("");
         const allActive = selectedDashRoute === "all";
-        pillBar.innerHTML = `${pillsHtml}<button type="button" role="tab" class="route-pill ${allActive ? "active" : ""}" onclick="selectDashRoute('all')">All (${routes.length})</button>`;
+        pillBar.innerHTML = `${pillsHtml}<button type="button" role="tab" class="route-pill ${allActive ? "active" : ""}" onclick="selectDashRoute('all')">All (${displayIndices.length})</button>`;
         container.appendChild(pillBar);
       }
 
-      const routesToRender = selectedDashRoute === "all"
-        ? routes
-        : [routes[selectedDashRoute]].filter(Boolean);
+      const routeIndicesToRender = selectedDashRoute === "all"
+        ? displayIndices
+        : [selectedDashRoute].filter(i => routes[i]);
 
-      routesToRender.forEach(route => {
+      routeIndicesToRender.forEach(routeIdx => {
+        const route = routes[routeIdx];
         const seriesList = expandedSeriesKeys(route, currency);
         const manualTarget = Number(route.fallback_target_price) > 0 ? Number(route.fallback_target_price) : 0;
+        const bookedPrice = Number(route.booked_price) > 0 ? Number(route.booked_price) : 0;
+        const daysLeft = daysUntilDeparture(route);
+        const daysMeta = daysLeft === null
+          ? ""
+          : (daysLeft < 0 ? "Past trip" : (daysLeft === 0 ? "Departs today" : (daysLeft === 1 ? "Departs tomorrow" : `In ${daysLeft} days`)));
+        const filterPillsHtml = routeFilterSummaryPills(route)
+          .map(p => `<span class="drawer-pill ${p.cls}">${escapeHtml(p.text)}</span>`)
+          .join("");
 
         seriesList.forEach(({ key, label }) => {
           const resolved = resolvePriceHistoryEntry(key);
@@ -1499,6 +2317,16 @@
           const gFlightsUrl = (details && details.google_flights_url) ? details.google_flights_url : buildGoogleFlightsFallbackUrl(route, currency);
           const aviasalesUrl = buildAviasalesAffiliateUrl(route, currency);
           const actionBarHtml = renderTripActionBar(route, gFlightsUrl, aviasalesUrl);
+          const instantBlocked = instantCheckQuota && instantCheckQuota.allowed === false;
+          const instantTooltip = instantBlocked
+            ? (instantCheckQuota.reason || "Automatic twice-daily checks are still running. Instant checks resume once quota resets.")
+            : "Fetch a live price right now";
+          const quickActionsHtml = `<div class="dash-quick-actions">
+            <button type="button" class="btn-ghost" ${instantBlocked ? "disabled" : ""} title="${escapeHtml(instantTooltip)}" onclick="checkRouteNow(${routeIdx}, '${escapeHtml(key)}', this)">${instantBlocked ? "⚡ Auto-Check Only" : "⚡ Check Now"}</button>
+            <button type="button" class="btn-ghost ${route.is_paused ? "active-state" : ""}" onclick="toggleRoutePausedQuick(${routeIdx})">${route.is_paused ? "▶ Resume" : "⏸️ Pause"}</button>
+            <button type="button" class="btn-ghost ${bookedPrice > 0 ? "booked-state" : ""}" onclick="promptBookedPriceQuick(${routeIdx})">${bookedPrice > 0 ? `🎫 Booked ${Math.round(bookedPrice)}` : "🎫 Booked"}</button>
+            <button type="button" class="btn-ghost" onclick="editRouteInSettings(${routeIdx})">✏️ Edit</button>
+          </div>`;
 
           const similarHtml = renderSimilarSection(key, currency);
 
@@ -1507,10 +2335,12 @@
               <div class="dash-header">
                 <div>
                   <div class="dash-title">${escapeHtml(title)}</div>
-                  <div class="dash-sub">${escapeHtml(routeDatesLabel(route))}</div>
+                  <div class="dash-sub">${escapeHtml(routeDatesLabel(route))}${daysMeta ? ` · ${escapeHtml(daysMeta)}` : ""}</div>
+                  ${filterPillsHtml ? `<div class="drawer-pills" style="margin-top:6px;">${filterPillsHtml}</div>` : ""}
                 </div>
+                ${quickActionsHtml}
               </div>
-              <div class="notice">No price checks recorded yet for your exact dates. Your chart will start on the next scheduled check (9 AM / 9 PM EST).</div>
+              <div class="notice">No price checks recorded yet for your exact filters. Click <strong>⚡ Check Now</strong> or wait for the next scheduled check (9 AM / 9 PM EST).</div>
               ${actionBarHtml}
               ${similarHtml}
             `;
@@ -1521,9 +2351,21 @@
           const prices = entry.prices;
           const points = entry.points || [];
           const latest = prices[prices.length - 1];
+          const prevPrice = prices.length >= 2 ? prices[prices.length - 2] : null;
+          const priceDelta = prevPrice !== null ? Math.round(latest - prevPrice) : 0;
+          const deltaHtml = priceDelta !== 0
+            ? `<span class="delta-badge ${priceDelta < 0 ? "down" : "up"}">${priceDelta < 0 ? "↓" : "↑"} ${Math.abs(priceDelta)}</span>`
+            : "";
+          const rawLevel = details && typeof details.price_level === "string" ? details.price_level.toLowerCase() : "";
+          const levelHtml = ["low", "typical", "high"].includes(rawLevel)
+            ? `<span class="level-badge ${rawLevel}">${rawLevel}</span>`
+            : "";
+
           const avg = prices.reduce((s, p) => s + p, 0) / prices.length;
           const lowest = Math.min(...prices);
-          const targetInfo = computeTargetInfo(entry, manualTarget, discountPct);
+          const targetInfo = bookedPrice > 0
+            ? { value: Math.round(bookedPrice), label: latest < bookedPrice ? `Save ${Math.round(bookedPrice - latest)} ${currency} credit!` : "Watching for credit drop" }
+            : computeTargetInfo(entry, manualTarget, discountPct);
           const lastChecked = points.length ? formatShortDate(points[points.length - 1].checkedAt) : "";
           const chartId = `price-chart-${chartCounter++}`;
 
@@ -1539,8 +2381,9 @@
           const addOnTotal = extraTotal + bagFee;
 
           const offersHtml = bestDates.length
-            ? `<div class="offers-title">Cheapest Dates in Range (Top ${bestDates.length})</div>
-               <div class="offers-list">${bestDates.map(item => renderBestDateCard(item, route, currency)).join("")}</div>`
+            ? `${renderCalendarHeatmap(bestDates, route, currency)}
+               <div class="offers-title">Top Cheapest Dates (Quick Compare)</div>
+               <div class="offers-list">${bestDates.slice(0, 5).map(item => renderBestDateCard(item, route, currency)).join("")}</div>`
             : offers.length
               ? `<div class="offers-title">Reference Flights (Cheapest from Latest Check)</div>
                  <div class="offers-list">${offers.map(o => renderOfferCard(o, currency, gFlightsUrl, route, bagEst)).join("")}</div>`
@@ -1568,21 +2411,25 @@
           const dashActionBarHtml = renderTripActionBar(route, gFlightsUrl, aviasalesUrl, shareSummary);
 
           const baselineNoticeHtml = isBaselineFallback
-            ? `<div class="notice" style="margin-bottom: 12px;">Showing your previous baseline history while waiting for the first check with your updated carry-on/stops filter (next run: 9 AM / 9 PM EST).</div>`
+            ? `<div class="notice" style="margin-bottom: 12px;">Showing your previous baseline history while waiting for the first check with your updated filters (next run: 9 AM / 9 PM EST).</div>`
             : "";
+
+          const isBelowTarget = bookedPrice > 0 ? latest < bookedPrice : latest <= targetInfo.value;
 
           card.innerHTML = `
             <div class="dash-header">
               <div>
-                <div class="dash-title">${escapeHtml(title)}</div>
-                <div class="dash-sub">${escapeHtml(routeDatesLabel(route))}</div>
+                <div class="dash-title">${escapeHtml(title)}${levelHtml}</div>
+                <div class="dash-sub">${escapeHtml(routeDatesLabel(route))}${daysMeta ? ` · ${escapeHtml(daysMeta)}` : ""}</div>
+                ${filterPillsHtml ? `<div class="drawer-pills" style="margin-top:6px;">${filterPillsHtml}</div>` : ""}
               </div>
+              ${quickActionsHtml}
             </div>
             ${baselineNoticeHtml}
             <div class="kpi-grid">
               <div class="kpi">
                 <div class="kpi-label">${addOnTotal > 0 ? "Total Trip Cost" : "Latest Price"}</div>
-                <div class="kpi-value ${latest <= targetInfo.value ? "good" : "accent"}">${Math.round(latestDisplay)} ${escapeHtml(currency)}</div>
+                <div class="kpi-value ${isBelowTarget ? "good" : "accent"}">${Math.round(latestDisplay)} ${escapeHtml(currency)}${deltaHtml}</div>
                 <div class="kpi-meta">${addOnTotal > 0 ? breakdownParts.join(" + ") : escapeHtml(lastChecked || "Latest check")}</div>
               </div>
               <div class="kpi">
@@ -1591,13 +2438,13 @@
                 <div class="kpi-meta">${prices.length} ${prices.length === 1 ? "check" : "checks"}</div>
               </div>
               <div class="kpi">
-                <div class="kpi-label">${extraTotal > 0 ? "Lowest Total" : "Lowest Seen"}</div>
+                <div class="kpi-label">${addOnTotal > 0 ? "Lowest Total" : "Lowest Seen"}</div>
                 <div class="kpi-value good">${Math.round(lowestDisplay)} ${escapeHtml(currency)}</div>
                 <div class="kpi-meta">All-time low</div>
               </div>
               <div class="kpi">
-                <div class="kpi-label">${extraTotal > 0 ? "Total Alert Target" : "Alert Target"}</div>
-                <div class="kpi-value">&le; ${targetDisplay} ${escapeHtml(currency)}</div>
+                <div class="kpi-label">${bookedPrice > 0 ? "Booked Price" : (addOnTotal > 0 ? "Total Alert Target" : "Alert Target")}</div>
+                <div class="kpi-value ${bookedPrice > 0 && latest < bookedPrice ? "good" : ""}">${bookedPrice > 0 ? "" : "&le; "}${targetDisplay} ${escapeHtml(currency)}</div>
                 <div class="kpi-meta">${escapeHtml(targetInfo.label)}</div>
               </div>
             </div>
@@ -1616,7 +2463,7 @@
             const ctx = document.getElementById(chartId);
             if (ctx) {
               const labels = points.map(pt => formatShortDate(pt.checkedAt));
-              const seriesPrices = points.map(pt => pt.price + extraTotal);
+              const seriesPrices = points.map(pt => pt.price + addOnTotal);
               const targetLine = points.map(() => targetDisplay);
 
               const chart = new window.Chart(ctx, {
@@ -1625,7 +2472,7 @@
                   labels,
                   datasets: [
                     {
-                      label: extraTotal > 0 ? `Total Trip Cost (${currency})` : `Lowest Fare (${currency})`,
+                      label: addOnTotal > 0 ? `Total Trip Cost (${currency})` : `Lowest Fare (${currency})`,
                       data: seriesPrices,
                       borderColor: "#38bdf8",
                       backgroundColor: "rgba(56, 189, 248, 0.14)",
@@ -1635,7 +2482,7 @@
                       pointBackgroundColor: "#38bdf8"
                     },
                     {
-                      label: `Alert Target (${targetDisplay} ${currency})`,
+                      label: `${bookedPrice > 0 ? "Booked Price" : "Alert Target"} (${targetDisplay} ${currency})`,
                       data: targetLine,
                       borderColor: "#4ade80",
                       borderDash: [6, 4],
@@ -1662,6 +2509,22 @@
           }
         });
       });
+
+      if (activeIndices.length > 0 && pastIndices.length > 0) {
+        const pastWrap = document.createElement("details");
+        pastWrap.className = "drawer";
+        const pastItems = pastIndices.map(i => {
+          const r = routes[i];
+          return `<div class="offer-card" style="margin-top:8px;">
+            <div class="offer-top">
+              <div><strong>${escapeHtml(r.name)}</strong> <span style="font-size:0.78rem;color:var(--muted);">· ${escapeHtml(routeDatesLabel(r))}</span></div>
+              <button type="button" class="btn-ghost" onclick="editRouteInSettings(${i})">Manage / Remove</button>
+            </div>
+          </div>`;
+        }).join("");
+        pastWrap.innerHTML = `<summary><span>📦 Past Trips (${pastIndices.length}) — skipped from tracking</span><span class="drawer-chevron">▸</span></summary><div class="drawer-body">${pastItems}</div>`;
+        container.appendChild(pastWrap);
+      }
     }
 
     function mergeExtraLegs(route, details) {
@@ -1838,6 +2701,7 @@
         price: null,
         url: chosen.url || ""
       });
+      markDirty();
       renderRoutes();
       const extraMsg = chosen.switchDestTo ? `Switched flight to ${chosen.switchDestTo} and added ` : "Added ";
       showToast(`${extraMsg}${chosen.from} → ${chosen.to} (${chosen.mode}, Auto-estimate). Click Save Changes!`, false);
@@ -1900,11 +2764,11 @@
                     ${airportField(idx, legIdx, "destination", "To airport(s)", leg.destination)}
                     <div>
                       <label>Departure date</label>
-                      <input type="date" value="${escapeHtml(leg.depart_date)}" oninput="routes[${idx}].legs[${legIdx}].depart_date = this.value; refreshRouteHint(${idx})" />
+                      <input type="date" value="${escapeHtml(leg.depart_date)}" oninput="routes[${idx}].legs[${legIdx}].depart_date = this.value; markDirty(); refreshRouteHint(${idx})" />
                     </div>
                     <div>
                       <label>Checked Bags (this flight)</label>
-                      <select onchange="routes[${idx}].legs[${legIdx}].checked_bags = Number(this.value)">
+                      <select onchange="routes[${idx}].legs[${legIdx}].checked_bags = Number(this.value); markDirty()">
                         <option value="0" ${Number(leg.checked_bags || 0) === 0 ? "selected" : ""}>0 Checked</option>
                         <option value="1" ${Number(leg.checked_bags || 0) === 1 ? "selected" : ""}>1 Checked (airline fee after fetch)</option>
                         <option value="2" ${Number(leg.checked_bags || 0) === 2 ? "selected" : ""}>2 Checked</option>
@@ -1923,15 +2787,19 @@
                 ${airportField(idx, null, "destination", "Destination airport(s)", r.destination || r.destinations)}
                 <div>
                   <label>Earliest Depart Date</label>
-                  <input type="date" value="${escapeHtml(r.depart_date)}" oninput="routes[${idx}].depart_date = this.value; refreshRouteHint(${idx})" />
+                  <input type="date" value="${escapeHtml(r.depart_date)}" oninput="routes[${idx}].depart_date = this.value; markDirty(); refreshRouteHint(${idx})" />
                 </div>
                 <div>
                   <label>Latest Depart Date</label>
-                  <input type="date" value="${escapeHtml(r.depart_date_end)}" oninput="routes[${idx}].depart_date_end = this.value; refreshRouteHint(${idx})" />
+                  <input type="date" value="${escapeHtml(r.depart_date_end)}" oninput="routes[${idx}].depart_date_end = this.value; markDirty(); refreshRouteHint(${idx})" />
                 </div>
                 <div>
-                  <label>Trip Length in Days (blank = one-way)</label>
-                  <input type="number" min="1" max="365" value="${r.trip_days > 0 ? escapeHtml(r.trip_days) : ""}" oninput="routes[${idx}].trip_days = this.value.trim() ? Number(this.value) : null; refreshRouteHint(${idx})" placeholder="e.g. 14" />
+                  <label>Min Trip Days (blank = one-way)</label>
+                  <input type="number" min="1" max="365" value="${r.trip_days > 0 ? escapeHtml(r.trip_days) : ""}" oninput="routes[${idx}].trip_days = this.value.trim() ? Number(this.value) : null; markDirty(); refreshRouteHint(${idx})" placeholder="e.g. 10" />
+                </div>
+                <div>
+                  <label>Max Trip Days (optional range)</label>
+                  <input type="number" min="1" max="365" value="${r.trip_days_max > 0 ? escapeHtml(r.trip_days_max) : ""}" oninput="routes[${idx}].trip_days_max = this.value.trim() ? Number(this.value) : null; markDirty(); refreshRouteHint(${idx})" placeholder="e.g. 14" />
                 </div>
               </div>`
             : `<div class="grid">
@@ -1939,74 +2807,168 @@
                 ${airportField(idx, null, "destination", "Destination airport(s)", r.destination || r.destinations)}
                 <div>
                   <label>Depart Date</label>
-                  <input type="date" value="${escapeHtml(r.depart_date)}" oninput="routes[${idx}].depart_date = this.value; refreshRouteHint(${idx})" />
+                  <input type="date" value="${escapeHtml(r.depart_date)}" oninput="routes[${idx}].depart_date = this.value; markDirty(); refreshRouteHint(${idx})" />
                 </div>
                 <div>
                   <label>Return Date (blank = one-way)</label>
-                  <input type="date" value="${escapeHtml(r.return_date)}" oninput="routes[${idx}].return_date = this.value; refreshRouteHint(${idx})" />
+                  <input type="date" value="${escapeHtml(r.return_date)}" oninput="routes[${idx}].return_date = this.value; markDirty(); refreshRouteHint(${idx})" />
                 </div>
               </div>`;
         const manualValue = Number(r.fallback_target_price) > 0 ? escapeHtml(r.fallback_target_price) : "";
+        const bookedValue = Number(r.booked_price) > 0 ? escapeHtml(r.booked_price) : "";
+        const maxDurHours = Number(r.max_duration) >= 60 ? Math.round(Number(r.max_duration) / 60) : "";
         const extras = Array.isArray(r.extra_legs) ? r.extra_legs : [];
+        const suggestedExtrasList = getSuggestedExtraLegs(r);
         const suggestedHtml = `<div id="extra-suggestions-${idx}">${renderSuggestedExtrasHtml(r, idx)}</div>`;
+        const extrasDrawerOpen = (extras.length > 0 || suggestedExtrasList.length > 0) ? "open" : "";
         const extrasEditorHtml = `
-          <div class="legs">
-            ${extras.length ? `<strong>Extra transport (Train / Bus / Ferry)</strong>` : ""}
-            ${extras.map((ex, exIdx) => `
-              <div class="leg">
-                <div class="leg-header">
-                  <strong>Extra Leg #${exIdx + 1}</strong>
-                  <button type="button" class="btn-danger" onclick="removeExtraLeg(${idx}, ${exIdx})">Remove</button>
+          <details class="drawer" ${extrasDrawerOpen}>
+            <summary>
+              <span>🚆 Extra Transport (Train / Bus / Ferry / Regional)${extras.length ? ` <span class="drawer-pill">${extras.length}</span>` : ""}</span>
+              <span class="drawer-chevron">▸</span>
+            </summary>
+            <div class="drawer-body">
+              ${extras.map((ex, exIdx) => `
+                <div class="leg">
+                  <div class="leg-header">
+                    <strong>Extra Leg #${exIdx + 1}</strong>
+                    <button type="button" class="btn-danger" onclick="removeExtraLeg(${idx}, ${exIdx})">Remove</button>
+                  </div>
+                  <div class="grid">
+                    <div>
+                      <label>Transport Type</label>
+                      <select onchange="routes[${idx}].extra_legs[${exIdx}].mode = this.value; markDirty()">
+                        <option value="train" ${(ex.mode || "train") === "train" ? "selected" : ""}>Train</option>
+                        <option value="bus" ${ex.mode === "bus" ? "selected" : ""}>Bus</option>
+                        <option value="ferry" ${ex.mode === "ferry" ? "selected" : ""}>Ferry</option>
+                        <option value="regional flight" ${ex.mode === "regional flight" ? "selected" : ""}>Regional Flight</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label>Trip Type</label>
+                      <select onchange="routes[${idx}].extra_legs[${exIdx}].round_trip = (this.value === 'rt'); markDirty()">
+                        <option value="rt" ${ex.round_trip !== false ? "selected" : ""}>Round-trip</option>
+                        <option value="ow" ${ex.round_trip === false ? "selected" : ""}>One-way</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label>From (City / Station)</label>
+                      <input value="${escapeHtml(ex.from)}" oninput="routes[${idx}].extra_legs[${exIdx}].from = this.value; markDirty()" placeholder="Winnipeg" />
+                    </div>
+                    <div>
+                      <label>To (City / Station)</label>
+                      <input value="${escapeHtml(ex.to)}" oninput="routes[${idx}].extra_legs[${exIdx}].to = this.value; markDirty()" placeholder="Churchill" />
+                    </div>
+                    <div>
+                      <label>Price Override (blank = Auto-estimate)</label>
+                      <input type="number" min="1" value="${Number(ex.price) > 0 ? escapeHtml(ex.price) : ""}" oninput="routes[${idx}].extra_legs[${exIdx}].price = this.value.trim() ? Number(this.value) : null; markDirty()" placeholder="Auto" />
+                    </div>
+                    <div>
+                      <label>Booking Link (optional)</label>
+                      <input type="url" value="${escapeHtml(ex.url)}" oninput="routes[${idx}].extra_legs[${exIdx}].url = this.value; markDirty()" placeholder="https://www.viarail.ca/en" />
+                    </div>
+                  </div>
                 </div>
-                <div class="grid">
-                  <div>
-                    <label>Transport Type</label>
-                    <select onchange="routes[${idx}].extra_legs[${exIdx}].mode = this.value">
-                      <option value="train" ${(ex.mode || "train") === "train" ? "selected" : ""}>Train</option>
-                      <option value="bus" ${ex.mode === "bus" ? "selected" : ""}>Bus</option>
-                      <option value="ferry" ${ex.mode === "ferry" ? "selected" : ""}>Ferry</option>
-                      <option value="regional flight" ${ex.mode === "regional flight" ? "selected" : ""}>Regional Flight</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label>Trip Type</label>
-                    <select onchange="routes[${idx}].extra_legs[${exIdx}].round_trip = (this.value === 'rt')">
-                      <option value="rt" ${ex.round_trip !== false ? "selected" : ""}>Round-trip</option>
-                      <option value="ow" ${ex.round_trip === false ? "selected" : ""}>One-way</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label>From (City / Station)</label>
-                    <input value="${escapeHtml(ex.from)}" oninput="routes[${idx}].extra_legs[${exIdx}].from = this.value" placeholder="Winnipeg" />
-                  </div>
-                  <div>
-                    <label>To (City / Station)</label>
-                    <input value="${escapeHtml(ex.to)}" oninput="routes[${idx}].extra_legs[${exIdx}].to = this.value" placeholder="Churchill" />
-                  </div>
-                  <div>
-                    <label>Price Override (blank = Auto-estimate)</label>
-                    <input type="number" min="1" value="${Number(ex.price) > 0 ? escapeHtml(ex.price) : ""}" oninput="routes[${idx}].extra_legs[${exIdx}].price = this.value.trim() ? Number(this.value) : null" placeholder="Auto" />
-                  </div>
-                  <div>
-                    <label>Booking Link (optional)</label>
-                    <input type="url" value="${escapeHtml(ex.url)}" oninput="routes[${idx}].extra_legs[${exIdx}].url = this.value" placeholder="https://www.viarail.ca/en" />
-                  </div>
+              `).join("")}
+              ${suggestedHtml}
+              <div class="mode-actions">
+                <button type="button" class="btn-secondary" onclick="addExtraLeg(${idx})">🚆 + Add train / bus / ferry / regional flight</button>
+              </div>
+            </div>
+          </details>
+        `;
+        const filterPills = routeFilterSummaryPills(r);
+        const filterSummaryHtml = filterPills.length
+          ? `<span class="drawer-pills">${filterPills.map(p => `<span class="drawer-pill ${p.cls}">${escapeHtml(p.text)}</span>`).join("")}</span>`
+          : `<span style="font-size:0.75rem;color:var(--muted);font-weight:400;">Economy · 1 adult · Any airline</span>`;
+        const advancedDrawerHtml = `
+          <details class="drawer">
+            <summary>
+              <span>🎛️ Cabin, Airlines, Stops, Checked Bags &amp; Status</span>
+              <span style="display:inline-flex;align-items:center;gap:8px;">${filterSummaryHtml}<span class="drawer-chevron">▸</span></span>
+            </summary>
+            <div class="drawer-body">
+              <div class="grid">
+                <div>
+                  <label>Cabin Class</label>
+                  <select onchange="routes[${idx}].travel_class = Number(this.value); markDirty(); refreshRouteHint(${idx})">
+                    <option value="1" ${Number(r.travel_class || 1) === 1 ? "selected" : ""}>Economy</option>
+                    <option value="2" ${Number(r.travel_class) === 2 ? "selected" : ""}>Premium Economy</option>
+                    <option value="3" ${Number(r.travel_class) === 3 ? "selected" : ""}>Business</option>
+                    <option value="4" ${Number(r.travel_class) === 4 ? "selected" : ""}>First</option>
+                  </select>
+                </div>
+                <div>
+                  <label>Passengers (Adults)</label>
+                  <select onchange="routes[${idx}].adults = Number(this.value); markDirty(); refreshRouteHint(${idx})">
+                    ${[1, 2, 3, 4, 5, 6].map(n => `<option value="${n}" ${Number(r.adults || 1) === n ? "selected" : ""}>${n} ${n === 1 ? "Adult" : "Adults"}</option>`).join("")}
+                  </select>
+                </div>
+                <div>
+                  <label>Max Stops</label>
+                  <select onchange="routes[${idx}].max_stops = this.value === '' ? null : Number(this.value); markDirty(); refreshRouteHint(${idx})">
+                    <option value="" ${r.max_stops === null || r.max_stops === undefined || r.max_stops === "" ? "selected" : ""}>Any stops</option>
+                    <option value="0" ${Number(r.max_stops) === 0 && r.max_stops !== null && r.max_stops !== "" ? "selected" : ""}>Nonstop only</option>
+                    <option value="1" ${Number(r.max_stops) === 1 ? "selected" : ""}>Max 1 stop</option>
+                    <option value="2" ${Number(r.max_stops) === 2 ? "selected" : ""}>Max 2 stops</option>
+                  </select>
+                </div>
+                ${airlineField(idx, "include_airlines", "Include Airlines / Alliance", r.include_airlines, true)}
+                ${airlineField(idx, "exclude_airlines", "Exclude Airlines", r.exclude_airlines, false)}
+                <div>
+                  <label>Max Flight Duration (hours)</label>
+                  <input type="number" min="1" max="50" value="${escapeHtml(maxDurHours)}" placeholder="Any" oninput="routes[${idx}].max_duration = this.value.trim() ? Math.round(Number(this.value) * 60) : null; markDirty(); refreshRouteHint(${idx})" />
+                </div>
+                <div>
+                  <label>Departure Time Window</label>
+                  <select onchange="routes[${idx}].outbound_times = this.value; markDirty(); refreshRouteHint(${idx})">
+                    <option value="" ${!r.outbound_times ? "selected" : ""}>Any time</option>
+                    <option value="6,12" ${r.outbound_times === "6,12" ? "selected" : ""}>Morning (6 AM – 12 PM)</option>
+                    <option value="12,18" ${r.outbound_times === "12,18" ? "selected" : ""}>Afternoon (12 PM – 6 PM)</option>
+                    <option value="18,23" ${r.outbound_times === "18,23" ? "selected" : ""}>Evening (6 PM – 11 PM)</option>
+                    <option value="6,22" ${r.outbound_times === "6,22" ? "selected" : ""}>No red-eyes (6 AM – 10 PM)</option>
+                  </select>
+                </div>
+                ${isMultiCity ? "" : `
+                <div>
+                  <label>Outbound Checked Bag</label>
+                  <select onchange="routes[${idx}].checked_bags_outbound = Number(this.value); markDirty()">
+                    <option value="0" ${Number(r.checked_bags_outbound ?? r.checked_bags ?? 0) === 0 ? "selected" : ""}>0 (Fly light going out)</option>
+                    <option value="1" ${Number(r.checked_bags_outbound ?? r.checked_bags ?? 0) === 1 ? "selected" : ""}>1 Checked bag (airline fee)</option>
+                    <option value="2" ${Number(r.checked_bags_outbound ?? r.checked_bags ?? 0) === 2 ? "selected" : ""}>2 Checked bags</option>
+                  </select>
+                </div>
+                <div>
+                  <label>Return Checked Bag</label>
+                  <select onchange="routes[${idx}].checked_bags_return = Number(this.value); markDirty()">
+                    <option value="0" ${Number(r.checked_bags_return ?? r.checked_bags ?? 0) === 0 ? "selected" : ""}>0 Checked bags</option>
+                    <option value="1" ${Number(r.checked_bags_return ?? r.checked_bags ?? 0) === 1 ? "selected" : ""}>1 Checked bag (e.g. shopping)</option>
+                    <option value="2" ${Number(r.checked_bags_return ?? r.checked_bags ?? 0) === 2 ? "selected" : ""}>2 Checked bags</option>
+                  </select>
+                </div>`}
+                <div>
+                  <label>Already Booked Price (credit tracker)</label>
+                  <input type="number" min="1" value="${bookedValue}" placeholder="Optional" oninput="routes[${idx}].booked_price = this.value.trim() ? Number(this.value) : null; markDirty()" />
+                </div>
+                <div>
+                  <label>Alert Status</label>
+                  <select onchange="routes[${idx}].is_paused = (this.value === 'paused'); markDirty()">
+                    <option value="active" ${!r.is_paused ? "selected" : ""}>▶ Active (tracking twice daily)</option>
+                    <option value="paused" ${r.is_paused ? "selected" : ""}>⏸️ Paused (muted)</option>
+                  </select>
                 </div>
               </div>
-            `).join("")}
-            ${suggestedHtml}
-            <div class="mode-actions">
-              <button type="button" class="btn-secondary" onclick="addExtraLeg(${idx})">🚆 + Add train / bus / ferry / regional flight</button>
             </div>
-          </div>
+          </details>
         `;
         const isCollapsible = routes.length > 1;
         const isExpanded = !isCollapsible || expandedRouteIdx === idx;
         const routeTitle = (r.name && r.name.trim()) ? r.name.trim() : `Route #${idx + 1}`;
+        const expiredTag = isRouteExpired(r) ? ` <span class="drawer-pill warn">Past</span>` : "";
         div.innerHTML = `
           <div class="route-header" style="${isExpanded ? "" : "margin-bottom:0;"}">
             <div class="route-header-toggle" onclick="${isCollapsible ? `toggleRouteCard(${idx})` : ""}">
-              <strong>${isCollapsible ? (isExpanded ? "▾ " : "▸ ") : ""}${escapeHtml(routeTitle)}</strong>
+              <strong>${isCollapsible ? (isExpanded ? "▾ " : "▸ ") : ""}${escapeHtml(routeTitle)}${expiredTag}</strong>
               ${isExpanded ? "" : `<span class="route-summary-sub">${escapeHtml(routeDatesLabel(r))}</span>`}
             </div>
             <button class="btn-danger" onclick="removeRoute(${idx})">Remove</button>
@@ -2015,42 +2977,16 @@
           <div class="grid">
             <div>
               <label>Route Label</label>
-              <input value="${escapeHtml(r.name)}" oninput="updateRouteName(${idx}, this.value)" placeholder="Toronto to Churchill" />
-            </div>
-            <div>
-              <label>Max Stops</label>
-              <select onchange="routes[${idx}].max_stops = this.value === '' ? null : Number(this.value); refreshRouteHint(${idx})">
-                <option value="" ${r.max_stops === null || r.max_stops === undefined || r.max_stops === "" ? "selected" : ""}>Any stops</option>
-                <option value="0" ${Number(r.max_stops) === 0 && r.max_stops !== null && r.max_stops !== "" ? "selected" : ""}>Nonstop only</option>
-                <option value="1" ${Number(r.max_stops) === 1 ? "selected" : ""}>Max 1 stop</option>
-                <option value="2" ${Number(r.max_stops) === 2 ? "selected" : ""}>Max 2 stops</option>
-              </select>
+              <input value="${escapeHtml(r.name)}" oninput="updateRouteName(${idx}, this.value)" placeholder="Toronto to Tokyo" />
             </div>
             <div>
               <label>Carry-on Bags (included in fare)</label>
-              <select onchange="routes[${idx}].carry_on_bags = Number(this.value); refreshRouteHint(${idx})">
+              <select onchange="routes[${idx}].carry_on_bags = Number(this.value); markDirty(); refreshRouteHint(${idx})">
                 <option value="0" ${Number(r.carry_on_bags || 0) === 0 ? "selected" : ""}>0 (Personal item only)</option>
                 <option value="1" ${Number(r.carry_on_bags || 0) === 1 ? "selected" : ""}>1 Carry-on bag</option>
                 <option value="2" ${Number(r.carry_on_bags || 0) === 2 ? "selected" : ""}>2 Carry-on bags</option>
               </select>
             </div>
-            ${isMultiCity ? "" : `
-            <div>
-              <label>Outbound Checked Bag</label>
-              <select onchange="routes[${idx}].checked_bags_outbound = Number(this.value)">
-                <option value="0" ${Number(r.checked_bags_outbound ?? r.checked_bags ?? 0) === 0 ? "selected" : ""}>0 (Fly light going out)</option>
-                <option value="1" ${Number(r.checked_bags_outbound ?? r.checked_bags ?? 0) === 1 ? "selected" : ""}>1 Checked bag (fee fetched per airline)</option>
-                <option value="2" ${Number(r.checked_bags_outbound ?? r.checked_bags ?? 0) === 2 ? "selected" : ""}>2 Checked bags</option>
-              </select>
-            </div>
-            <div>
-              <label>Return Checked Bag</label>
-              <select onchange="routes[${idx}].checked_bags_return = Number(this.value)">
-                <option value="0" ${Number(r.checked_bags_return ?? r.checked_bags ?? 0) === 0 ? "selected" : ""}>0 Checked bags</option>
-                <option value="1" ${Number(r.checked_bags_return ?? r.checked_bags ?? 0) === 1 ? "selected" : ""}>1 Checked bag (e.g. return shopping)</option>
-                <option value="2" ${Number(r.checked_bags_return ?? r.checked_bags ?? 0) === 2 ? "selected" : ""}>2 Checked bags</option>
-              </select>
-            </div>`}
             <div>
               <label>Max Price Alert (optional — blank = Auto)</label>
               <input type="number" min="1" value="${manualValue}" oninput="updateManualTarget(${idx}, this.value)" placeholder="Auto" />
@@ -2059,6 +2995,7 @@
           </div>
           ${modeSwitchHtml}
           ${itineraryFields}
+          ${advancedDrawerHtml}
           ${extrasEditorHtml}
           </div>
         `;
@@ -2092,12 +3029,14 @@
         price: null,
         url: ""
       });
+      markDirty();
       renderRoutes();
     }
 
     function removeExtraLeg(idx, extraIdx) {
       if (!Array.isArray(routes[idx].extra_legs)) return;
       routes[idx].extra_legs.splice(extraIdx, 1);
+      markDirty();
       renderRoutes();
     }
 
@@ -2118,6 +3057,7 @@
         if (diff >= 1 && diff <= 365) route.trip_days = diff;
       }
       delete route.return_date;
+      markDirty();
       renderRoutes();
     }
 
@@ -2126,6 +3066,8 @@
       delete route._dateRangeMode;
       delete route.depart_date_end;
       delete route.trip_days;
+      delete route.trip_days_max;
+      markDirty();
       renderRoutes();
     }
 
@@ -2134,6 +3076,7 @@
       delete route._dateRangeMode;
       delete route.depart_date_end;
       delete route.trip_days;
+      delete route.trip_days_max;
       const legs = [{
         origin: route.origin || "",
         destination: route.destination || "",
@@ -2147,6 +3090,7 @@
         });
       }
       route.legs = legs;
+      markDirty();
       renderRoutes();
     }
 
@@ -2157,12 +3101,14 @@
         destination: "",
         depart_date: ""
       });
+      markDirty();
       renderRoutes();
     }
 
     function removeLeg(idx, legIdx) {
       if (routes[idx].legs.length <= 1) return;
       routes[idx].legs.splice(legIdx, 1);
+      markDirty();
       renderRoutes();
     }
 
@@ -2176,6 +3122,7 @@
       if (legs.length > 1) route.return_date = legs[legs.length - 1].depart_date || "";
       else delete route.return_date;
       delete route.legs;
+      markDirty();
       renderRoutes();
     }
 
@@ -2186,19 +3133,35 @@
         showToast(msg, true);
         return;
       }
+      const homeEl = document.getElementById("homeAirport");
+      const defaultOrigin = ((homeEl && homeEl.value) || userHomeAirport || "YYZ").trim().toUpperCase();
+      const dep = new Date();
+      dep.setUTCDate(dep.getUTCDate() + 60);
+      const ret = new Date(dep.getTime());
+      ret.setUTCDate(ret.getUTCDate() + 14);
       routes.push({
         name: "New Route",
-        origin: "YYZ",
-        destination: "BUD",
-        depart_date: "2027-06-01",
-        return_date: "2027-06-21",
+        origin: defaultOrigin,
+        destination: "",
+        depart_date: dep.toISOString().slice(0, 10),
+        return_date: ret.toISOString().slice(0, 10),
         max_stops: null,
-        carry_on_bags: 0,
+        travel_class: 1,
+        adults: 1,
+        include_airlines: "",
+        exclude_airlines: "",
+        max_duration: null,
+        outbound_times: "",
+        trip_days_max: null,
+        carry_on_bags: 1,
         checked_bags: 0,
         checked_bags_outbound: 0,
-        checked_bags_return: 0
+        checked_bags_return: 0,
+        booked_price: null,
+        is_paused: false
       });
       expandedRouteIdx = routes.length - 1;
+      markDirty();
       renderRoutes();
     }
 
@@ -2241,10 +3204,12 @@
         const token = sessionData && sessionData.session ? sessionData.session.access_token : "";
         if (!token) throw new Error("Session expired. Please sign in again.");
 
+        const homeVal = ((document.getElementById("homeAirport") && document.getElementById("homeAirport").value) || userHomeAirport || "").trim().toUpperCase();
         const reqPayload = {
           prompt,
           today: new Date().toISOString().slice(0, 10),
-          currency: (document.getElementById("currency") && document.getElementById("currency").value) || "CAD"
+          currency: (document.getElementById("currency") && document.getElementById("currency").value) || "CAD",
+          home_airport: homeVal.split(",")[0] || ""
         };
         if (targetIdx !== null) {
           reqPayload.existing_route = routes[targetIdx];
@@ -2279,15 +3244,24 @@
           depart_date: isMulti ? "" : (r.depart_date || ""),
           depart_date_end: isMulti ? "" : (r.depart_date_end || ""),
           trip_days: isMulti ? null : (r.trip_days || null),
+          trip_days_max: isMulti ? null : (r.trip_days_max || null),
           return_date: isMulti ? "" : (r.return_date || ""),
           legs: isMulti ? r.legs : undefined,
           extra_legs: Array.isArray(r.extra_legs) ? r.extra_legs : [],
           max_stops: r.max_stops !== undefined ? r.max_stops : null,
+          travel_class: Number(r.travel_class || 1),
+          adults: Number(r.adults || 1),
+          include_airlines: r.include_airlines || "",
+          exclude_airlines: r.exclude_airlines || "",
+          max_duration: r.max_duration || null,
+          outbound_times: r.outbound_times || "",
           carry_on_bags: Number(r.carry_on_bags || 0),
           checked_bags: Number(r.checked_bags_outbound ?? r.checked_bags ?? 0),
           checked_bags_outbound: Number(r.checked_bags_outbound ?? r.checked_bags ?? 0),
           checked_bags_return: Number(r.checked_bags_return ?? r.checked_bags ?? 0),
-          fallback_target_price: r.fallback_target_price || null
+          fallback_target_price: r.fallback_target_price || null,
+          booked_price: r.booked_price || (targetIdx !== null ? routes[targetIdx].booked_price : null),
+          is_paused: Boolean(r.is_paused || (targetIdx !== null && routes[targetIdx].is_paused))
         };
         if (updatedRoute.depart_date_end) updatedRoute._dateRangeMode = true;
 
@@ -2298,6 +3272,7 @@
           routes.push(updatedRoute);
           expandedRouteIdx = routes.length - 1;
         }
+        markDirty();
         renderRoutes();
         if (input) input.value = "";
 
@@ -2333,6 +3308,7 @@
       if (removed && removed.id) {
         deletedRouteIds.push(removed.id);
       }
+      markDirty();
       renderRoutes();
     }
 
@@ -2460,8 +3436,12 @@
         const s = settingsRes.data || {};
         userPlan = s.plan === "pro" ? "pro" : "free";
         userMaxRoutes = Number(s.max_routes) > 0 ? Number(s.max_routes) : 3;
+        userHomeAirport = (s.home_airport || "").trim().toUpperCase();
         document.getElementById("alertEmail").value = s.alert_email || currentUser.email || "";
         document.getElementById("telegramChatId").value = s.telegram_chat_id || "";
+        if (document.getElementById("homeAirport")) {
+          document.getElementById("homeAirport").value = userHomeAirport;
+        }
         document.getElementById("currency").value = s.currency || "CAD";
         const mcpUrl = "https://mcp.flyfarescout.com";
         document.getElementById("connectorMcpUrl").value = mcpUrl;
@@ -2479,20 +3459,33 @@
           depart_date: row.depart_date || "",
           depart_date_end: row.depart_date_end || "",
           trip_days: row.trip_days ? Number(row.trip_days) : null,
+          trip_days_max: row.trip_days_max ? Number(row.trip_days_max) : null,
           return_date: row.return_date || "",
           legs: Array.isArray(row.legs) && row.legs.length ? row.legs : undefined,
           extra_legs: Array.isArray(row.extra_legs) && row.extra_legs.length ? row.extra_legs : [],
           max_stops: (row.max_stops !== null && row.max_stops !== undefined) ? Number(row.max_stops) : null,
+          travel_class: Number(row.travel_class || 1),
+          adults: Number(row.adults || 1),
+          include_airlines: row.include_airlines || "",
+          exclude_airlines: row.exclude_airlines || "",
+          max_duration: row.max_duration ? Number(row.max_duration) : null,
+          outbound_times: row.outbound_times || "",
           carry_on_bags: Number(row.carry_on_bags || 0),
           checked_bags: Number(row.checked_bags || 0),
           checked_bags_outbound: Number(row.checked_bags_outbound ?? row.checked_bags ?? 0),
           checked_bags_return: Number(row.checked_bags_return ?? row.checked_bags ?? 0),
-          fallback_target_price: row.fallback_target_price ? Number(row.fallback_target_price) : null
+          fallback_target_price: row.fallback_target_price ? Number(row.fallback_target_price) : null,
+          booked_price: row.booked_price ? Number(row.booked_price) : null,
+          is_paused: Boolean(row.is_paused)
         }));
 
+        clearDirty();
         await loadPriceHistoryForRoutes();
         renderRoutes();
-        switchTab(routes.length ? activeTab : "settings");
+        if (!applyPendingTrendRouteIfAny()) {
+          switchTab(routes.length ? activeTab : "dashboard");
+        }
+        loadInstantCheckQuota();
         setStatus("Loaded your settings and routes.");
       } catch (err) {
         setStatus("Load failed: " + err.message, true);
@@ -2539,10 +3532,13 @@
       setStatus("Saving to Supabase...");
 
       try {
+        const homeAirportVal = (document.getElementById("homeAirport") ? document.getElementById("homeAirport").value : "").trim().toUpperCase() || null;
+        userHomeAirport = homeAirportVal || "";
         const settingsPayload = {
           user_id: currentUser.id,
           alert_email: alertEmail,
           telegram_chat_id: document.getElementById("telegramChatId").value.trim() || null,
+          home_airport: homeAirportVal,
           currency: document.getElementById("currency").value,
           min_data_points_for_sd: 14,
           fallback_discount_pct: Number(document.getElementById("alertSensitivity").value) || 10,
@@ -2585,6 +3581,10 @@
                 url: (ex.url || "").trim() || null
               };
             });
+          const incAir = normalizeAirlineCodes(r.include_airlines);
+          const excAir = incAir ? "" : normalizeAirlineCodes(r.exclude_airlines);
+          const tripDaysVal = isRange && Number(r.trip_days) > 0 ? Math.round(Number(r.trip_days)) : null;
+          const tripDaysMaxVal = isRange && tripDaysVal && Number(r.trip_days_max) > tripDaysVal ? Math.round(Number(r.trip_days_max)) : null;
           const payload = {
             user_id: currentUser.id,
             name: r.name.trim(),
@@ -2593,7 +3593,8 @@
             destination: isMulti ? null : (r.destination || (r.destinations || []).join(",")).trim().toUpperCase(),
             depart_date: isMulti ? null : r.depart_date,
             depart_date_end: isRange ? r.depart_date_end : null,
-            trip_days: isRange && Number(r.trip_days) > 0 ? Math.round(Number(r.trip_days)) : null,
+            trip_days: tripDaysVal,
+            trip_days_max: tripDaysMaxVal,
             return_date: (isMulti || isRange) ? null : (r.return_date || null),
             legs: isMulti
               ? r.legs.map(leg => ({
@@ -2605,10 +3606,18 @@
               : null,
             extra_legs: cleanExtras.length ? cleanExtras : null,
             max_stops: (r.max_stops !== null && r.max_stops !== undefined && r.max_stops !== "" && [0, 1, 2].includes(Number(r.max_stops))) ? Number(r.max_stops) : null,
+            travel_class: [1, 2, 3, 4].includes(Number(r.travel_class)) ? Number(r.travel_class) : 1,
+            adults: Number(r.adults) >= 1 && Number(r.adults) <= 9 ? Math.round(Number(r.adults)) : 1,
+            include_airlines: incAir || null,
+            exclude_airlines: excAir || null,
+            max_duration: Number(r.max_duration) >= 60 && Number(r.max_duration) <= 3000 ? Math.round(Number(r.max_duration)) : null,
+            outbound_times: /^\d{1,2},\d{1,2}$/.test(String(r.outbound_times || "").trim()) ? String(r.outbound_times).trim() : null,
             carry_on_bags: [0, 1, 2].includes(Number(r.carry_on_bags)) ? Number(r.carry_on_bags) : 0,
             checked_bags: [0, 1, 2].includes(Number(r.checked_bags_outbound ?? r.checked_bags)) ? Number(r.checked_bags_outbound ?? r.checked_bags) : 0,
             checked_bags_outbound: [0, 1, 2].includes(Number(r.checked_bags_outbound ?? r.checked_bags)) ? Number(r.checked_bags_outbound ?? r.checked_bags) : 0,
             checked_bags_return: [0, 1, 2].includes(Number(r.checked_bags_return ?? r.checked_bags)) ? Number(r.checked_bags_return ?? r.checked_bags) : 0,
+            booked_price: Number(r.booked_price) > 0 ? Number(r.booked_price) : null,
+            is_paused: Boolean(r.is_paused),
             updated_at: nowIso
           };
 
@@ -2630,6 +3639,7 @@
           }
         }
 
+        clearDirty();
         await loadPriceHistoryForRoutes();
         renderRoutes();
         if (activeTab === "dashboard") renderDashboard();
@@ -2638,7 +3648,10 @@
         setStatus(okMsg, false, true);
         showToast(okMsg, false);
       } catch (err) {
-        const errMsg = "Save failed: " + err.message;
+        const rawErr = err && err.message ? err.message : String(err);
+        const errMsg = rawErr.includes("column") && rawErr.includes("does not exist")
+          ? "Database migration needed: run the latest supabase/schema.sql in Supabase SQL Editor."
+          : "Save failed: " + rawErr;
         setStatus(errMsg, true);
         showToast(errMsg, true);
       } finally {
@@ -2651,7 +3664,7 @@
       const btn = document.getElementById("toggleConnectorBtn");
       if (!panel || !btn) return;
       const isHidden = panel.classList.toggle("hidden");
-      btn.textContent = isHidden ? "🤖 Connect AI Agent (Gemini / Muse)" : "Hide AI Agent Connector";
+      btn.textContent = isHidden ? "🤖 Connect AI Agent (Gemini / Claude)" : "Hide AI Agent Connector";
     }
 
     async function generateConnectorKey() {
