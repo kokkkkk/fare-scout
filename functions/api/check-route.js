@@ -96,7 +96,7 @@ export function evaluateInstantQuota({
     days_remaining: effectiveDays,
     reason: allowed
       ? ""
-      : `Instant search is paused to reserve your remaining SerpApi quota (${remaining} left, ${reservedForScheduled} reserved for scheduled twice-daily tracking).`,
+      : `Automatic twice-daily checks are still running! Instant on-demand checks are temporarily unavailable to reserve quota (${remaining} left, ${reservedForScheduled} reserved for scheduled tracking).`,
   };
 }
 

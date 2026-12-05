@@ -1780,7 +1780,7 @@
       const r = routes[routeIdx];
       if (!r || !supabaseClient || !currentUser) return;
       if (instantCheckQuota && instantCheckQuota.allowed === false) {
-        showToast(instantCheckQuota.reason || "Instant search is paused to reserve quota for scheduled tracking.", true);
+        showToast(instantCheckQuota.reason || "Automatic twice-daily checks are still running. Instant checks resume when quota resets.", true);
         return;
       }
       const currency = document.getElementById("currency").value || "CAD";
@@ -1836,7 +1836,7 @@
         if (btnEl) {
           const isReserved = instantCheckQuota && instantCheckQuota.allowed === false;
           btnEl.disabled = Boolean(isReserved);
-          btnEl.textContent = isReserved ? "⚡ Check Paused" : "⚡ Check Now";
+          btnEl.textContent = isReserved ? "⚡ Auto-Check Only" : "⚡ Check Now";
         }
       }
     }
@@ -2319,10 +2319,10 @@
           const actionBarHtml = renderTripActionBar(route, gFlightsUrl, aviasalesUrl);
           const instantBlocked = instantCheckQuota && instantCheckQuota.allowed === false;
           const instantTooltip = instantBlocked
-            ? (instantCheckQuota.reason || "Instant search paused to reserve quota for scheduled twice-daily tracking.")
+            ? (instantCheckQuota.reason || "Automatic twice-daily checks are still running. Instant checks resume once quota resets.")
             : "Fetch a live price right now";
           const quickActionsHtml = `<div class="dash-quick-actions">
-            <button type="button" class="btn-ghost" ${instantBlocked ? "disabled" : ""} title="${escapeHtml(instantTooltip)}" onclick="checkRouteNow(${routeIdx}, '${escapeHtml(key)}', this)">${instantBlocked ? "⚡ Check Paused" : "⚡ Check Now"}</button>
+            <button type="button" class="btn-ghost" ${instantBlocked ? "disabled" : ""} title="${escapeHtml(instantTooltip)}" onclick="checkRouteNow(${routeIdx}, '${escapeHtml(key)}', this)">${instantBlocked ? "⚡ Auto-Check Only" : "⚡ Check Now"}</button>
             <button type="button" class="btn-ghost ${route.is_paused ? "active-state" : ""}" onclick="toggleRoutePausedQuick(${routeIdx})">${route.is_paused ? "▶ Resume" : "⏸️ Pause"}</button>
             <button type="button" class="btn-ghost ${bookedPrice > 0 ? "booked-state" : ""}" onclick="promptBookedPriceQuick(${routeIdx})">${bookedPrice > 0 ? `🎫 Booked ${Math.round(bookedPrice)}` : "🎫 Booked"}</button>
             <button type="button" class="btn-ghost" onclick="editRouteInSettings(${routeIdx})">✏️ Edit</button>
