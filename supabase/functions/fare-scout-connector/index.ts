@@ -44,7 +44,7 @@ const MCP_TOOLS = [
     name: "list_routes",
     title: "List Tracked Flight Routes",
     description:
-      "List all of the user's tracked flight routes with live latest prices, historical averages, auto-estimated train/bus/ferry add-ons, reference flights, cheapest flexible dates, and direct Google Flights booking URLs.",
+      "Retrieve all tracked flight routes for the authenticated user along with live pricing and quota info. Returns { plan, max_routes, currency, routes[] } where each route includes its UUID, latest/average/lowest price, active alert target & reason, reference flights, cheapest flexible dates, airline baggage & train/bus/ferry estimates, and Google Flights URL. Use this before calling delete_route (to look up a route UUID) or create_route (to check remaining plan quota). Returns an empty routes array for new accounts.",
     annotations: {
       title: "List Tracked Flight Routes",
       readOnlyHint: true,
@@ -58,7 +58,7 @@ const MCP_TOOLS = [
     name: "get_deals",
     title: "Get Active Flight Deals",
     description:
-      "Return routes currently at or below their alert target, ready for booking. Always show the exact flight details, total price, and Google Flights URL to the user and ask for explicit approval before purchasing.",
+      "Return only the user's tracked routes whose latest fare is currently at or below their alert target (Google Flights typical low, 2-SD statistical drop, running-average sensitivity, or manual max price). Returns { currency, deals_count, deals[], all_routes_count, booking_guidance }. If no routes are currently below target, returns deals_count: 0 with an empty deals array. Usage guideline: always present exact dates, total price (including any extra transport), and the booking URL to the user and ask for explicit approval before purchasing.",
     annotations: {
       title: "Get Active Flight Deals",
       readOnlyHint: true,
@@ -72,7 +72,7 @@ const MCP_TOOLS = [
     name: "create_route",
     title: "Add Tracked Flight Route",
     description:
-      "Add a new flight route to Fare Scout (exact dates, flexible date range via depart_date_end + trip_days, or multi-city via legs, plus optional extra_legs for train/bus/ferry).",
+      "Create and save a new tracked flight route for the authenticated user in one of three modes: (1) Exact Dates using origin, destination, depart_date, and optional return_date; (2) Flexible Date Range using origin, destination, depart_date, depart_date_end, and optional trip_days; or (3) Multi-City / Open-Jaw using legs[]. Prices are fetched automatically on the twice-daily schedule (9 AM / 9 PM EST). Returns { route } with the newly assigned UUID. Failure modes: returns an error if required fields for the chosen mode are missing, if dates/codes are invalid, or if the user has reached their plan route quota (3 routes on Free, 20 on Pro — check list_routes first or delete an old route).",
     annotations: {
       title: "Add Tracked Flight Route",
       readOnlyHint: false,
@@ -83,53 +83,56 @@ const MCP_TOOLS = [
     inputSchema: {
       type: "object",
       required: ["name"],
+      additionalProperties: false,
       properties: {
-        name: { type: "string", description: "Trip label, e.g. Toronto to Tokyo" },
-        origin: { type: "string", description: "Origin IATA airport code(s), comma-separated, e.g. YYZ" },
-        destination: { type: "string", description: "Destination IATA airport code(s), comma-separated, e.g. HND,NRT" },
-        depart_date: { type: "string", description: "Exact departure date or earliest depart date (YYYY-MM-DD)" },
-        return_date: { type: "string", description: "Exact return date (YYYY-MM-DD); omit for one-way or flexible range" },
-        depart_date_end: { type: "string", description: "Latest depart date for flexible date range search (YYYY-MM-DD)" },
-        trip_days: { type: "integer", description: "Trip length in days for flexible round-trip range search" },
+        name: { type: "string", description: "Short human-readable trip label, e.g. 'Toronto to Tokyo'" },
+        origin: { type: "string", description: "Origin 3-letter IATA airport code(s), comma-separated (required for exact/flexible modes), e.g. 'YYZ'" },
+        destination: { type: "string", description: "Destination 3-letter IATA airport code(s), comma-separated (required for exact/flexible modes), e.g. 'HND,NRT'" },
+        depart_date: { type: "string", description: "Exact departure date or start of flexible window in YYYY-MM-DD format (required for exact/flexible modes)" },
+        return_date: { type: "string", description: "Exact return date in YYYY-MM-DD format; omit for one-way or flexible range" },
+        depart_date_end: { type: "string", description: "End of flexible departure window in YYYY-MM-DD format (enables flexible calendar search)" },
+        trip_days: { type: "integer", minimum: 1, maximum: 365, description: "Round-trip duration in days for flexible date range search; omit for one-way" },
         legs: {
           type: "array",
-          description: "Ordered legs for multi-city open-jaw itineraries",
+          description: "Ordered flight legs for multi-city/open-jaw mode (each leg requires origin, destination, depart_date)",
           items: {
             type: "object",
             required: ["origin", "destination", "depart_date"],
             properties: {
-              origin: { type: "string" },
-              destination: { type: "string" },
-              depart_date: { type: "string" },
+              origin: { type: "string", description: "3-letter IATA origin airport code" },
+              destination: { type: "string", description: "3-letter IATA destination airport code" },
+              depart_date: { type: "string", description: "Departure date in YYYY-MM-DD format" },
+              checked_bags: { type: "integer", enum: [0, 1, 2], description: "Optional checked bags for this specific flight leg (0-2)" },
             },
           },
         },
         extra_legs: {
           type: "array",
-          description: "Optional train/bus/ferry legs to include in total trip cost",
+          description: "Optional train, bus, ferry, or regional flight legs (e.g. VIA Rail or Calm Air) added to total trip cost",
           items: {
             type: "object",
             properties: {
               mode: { type: "string", enum: ["train", "bus", "ferry", "regional flight"] },
-              from: { type: "string" },
-              to: { type: "string" },
-              round_trip: { type: "boolean" },
-              price: { type: "number" },
-              url: { type: "string" },
+              from: { type: "string", description: "Origin city or station" },
+              to: { type: "string", description: "Destination city or station" },
+              round_trip: { type: "boolean", description: "True for round-trip, false for one-way" },
+              price: { type: "number", description: "Optional manual price override; omit to auto-estimate" },
+              url: { type: "string", description: "Optional booking URL" },
             },
           },
         },
         max_stops: { type: "integer", enum: [0, 1, 2], description: "Optional max stops filter: 0 = Nonstop only, 1 = Max 1 stop, 2 = Max 2 stops (omit for any)" },
-        carry_on_bags: { type: "integer", enum: [0, 1, 2], description: "Number of carry-on bags to include in fare search (0 = personal item only, 1 = 1 carry-on included, 2 = 2 carry-ons)" },
-        checked_bags: { type: "integer", enum: [0, 1, 2], description: "Number of checked bags planned (tracked for trip cost reference)" },
-        fallback_target_price: { type: "number", description: "Optional manual max price alert (omit for Auto)" },
+        carry_on_bags: { type: "integer", enum: [0, 1, 2], description: "Carry-on bags included in Google Flights search (0 = personal item only, 1 = 1 carry-on, 2 = 2 carry-ons)" },
+        checked_bags: { type: "integer", enum: [0, 1, 2], description: "Default checked bags for both directions if outbound/return are not specified separately (0-2)" },
+        fallback_target_price: { type: "number", description: "Optional manual max price alert threshold in the user's currency; omit to use automatic targets" },
       },
     },
   },
   {
     name: "delete_route",
     title: "Delete Tracked Flight Route",
-    description: "Remove a tracked route by its route ID.",
+    description:
+      "Permanently delete a tracked flight route from the authenticated user's account and stop all future price-drop alerts for it. This action cannot be undone (the route must be recreated via create_route if needed), though shared anonymous historical price trends remain intact. Usage guidelines: call list_routes first to retrieve the exact route UUID, and confirm the route name with the user before deleting. Returns { deleted: true, id } on success; safe to retry (idempotent) if the route was already deleted. Failure modes: returns an error if id is missing, malformed, or cannot be deleted due to a database error (routes belonging to other users cannot be affected).",
     annotations: {
       title: "Delete Tracked Flight Route",
       readOnlyHint: false,
@@ -140,8 +143,13 @@ const MCP_TOOLS = [
     inputSchema: {
       type: "object",
       required: ["id"],
+      additionalProperties: false,
       properties: {
-        id: { type: "string", description: "UUID of the route to delete" },
+        id: {
+          type: "string",
+          format: "uuid",
+          description: "UUID of the tracked route to permanently delete, obtained from list_routes (e.g. '550e8400-e29b-41d4-a716-446655440000').",
+        },
       },
     },
   },
