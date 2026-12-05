@@ -61,12 +61,14 @@ const ctx = vm.createContext({
 
 vm.runInContext(
   scriptCode +
-    `\n;globalThis._exports = { expandedSeriesKeys, routeTargetSummary, getSuggestedExtraLegs, corridorOfRouteKey, describeRouteKeySchedule, buildAviasalesAffiliateUrl, buildKlookAffiliateUrl, renderRoutes, setRoutes(r){ routes = r; }, setHistory(h){ priceHistory = h; historyLoaded = true; } };`,
+    `\n;globalThis._exports = { expandedSeriesKeys, fallbackCandidateKeysForFilterChange, resolvePriceHistoryEntry, routeTargetSummary, getSuggestedExtraLegs, corridorOfRouteKey, describeRouteKeySchedule, buildAviasalesAffiliateUrl, buildKlookAffiliateUrl, renderRoutes, setRoutes(r){ routes = r; }, setHistory(h){ priceHistory = h; historyLoaded = true; } };`,
   ctx
 );
 
 const {
   expandedSeriesKeys,
+  fallbackCandidateKeysForFilterChange,
+  resolvePriceHistoryEntry,
   routeTargetSummary,
   getSuggestedExtraLegs,
   corridorOfRouteKey,
@@ -176,6 +178,34 @@ assert.equal(sanitized.route.checked_bags, 0);
 assert.equal(sanitized.route.extra_legs[0].url, "");
 assert.equal(sanitized.luggage_reason.length, 160);
 assert.equal(normalizeUserPrompt("hello\u200B\n  world"), "hello world");
+
+// Baseline fallback when carry-on/stops filter changes on a route with existing history
+assert.deepEqual(
+  Array.from(fallbackCandidateKeysForFilterChange("SIMPLE|YYZ|NRT|2027-06-01|2027-06-15|CAD|S0|B1")),
+  [
+    "SIMPLE|YYZ|NRT|2027-06-01|2027-06-15|CAD|S0",
+    "SIMPLE|YYZ|NRT|2027-06-01|2027-06-15|CAD|B1",
+    "SIMPLE|YYZ|NRT|2027-06-01|2027-06-15|CAD",
+  ]
+);
+assert.deepEqual(
+  Array.from(fallbackCandidateKeysForFilterChange("SIMPLE|YYZ|NRT|2027-06-01|2027-06-15|CAD|B1")),
+  ["SIMPLE|YYZ|NRT|2027-06-01|2027-06-15|CAD"]
+);
+assert.deepEqual(Array.from(fallbackCandidateKeysForFilterChange("SIMPLE|YYZ|NRT|2027-06-01|2027-06-15|CAD")), []);
+
+const mockHist = {
+  "SIMPLE|YYZ|NRT|2027-06-01|2027-06-15|CAD": { prices: [1050, 990], points: [] },
+};
+const fallbackRes = resolvePriceHistoryEntry("SIMPLE|YYZ|NRT|2027-06-01|2027-06-15|CAD|B1", mockHist);
+assert.equal(fallbackRes.isBaselineFallback, true);
+assert.equal(fallbackRes.matchedKey, "SIMPLE|YYZ|NRT|2027-06-01|2027-06-15|CAD");
+assert.deepEqual(fallbackRes.entry.prices, [1050, 990]);
+
+mockHist["SIMPLE|YYZ|NRT|2027-06-01|2027-06-15|CAD|B1"] = { prices: [1120], points: [] };
+const exactRes = resolvePriceHistoryEntry("SIMPLE|YYZ|NRT|2027-06-01|2027-06-15|CAD|B1", mockHist);
+assert.equal(exactRes.isBaselineFallback, false);
+assert.deepEqual(exactRes.entry.prices, [1120]);
 
 // Smoke-test renderRoutes() on simple, flexible, and multi-city routes (catches template ReferenceErrors)
 setRoutes([simple, flexRt, multiCity]);
