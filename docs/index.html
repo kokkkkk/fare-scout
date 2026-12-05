@@ -2361,6 +2361,15 @@
       return results.slice(0, 3);
     }
 
+    const PROGRAM_PORTAL_URLS = {
+      "Aeroplan": "https://www.aircanada.com/en-ca/flights",
+      "Asia Miles": "https://www.cathaypacific.com/cx/en_US/book-a-trip/redeem-flights/redeem-flight-awards.html",
+      "Avios": "https://www.britishairways.com/travel/redeem/execclub/_gf/en_gb",
+      "Flying Blue": "https://www.airfrance.com/",
+      "Amex Travel Portal": "https://www.americanexpress.com/en-us/travel/",
+      "Chase Travel Portal": "https://travel.chase.com/",
+    };
+
     function renderPointsEstimateSection(route, cashPrice, currency) {
       const wallet = getPointsWalletFromInputs();
       const options = evaluatePointsRedemptions(route, cashPrice, currency, wallet);
@@ -2368,12 +2377,16 @@
       const seatsUrl = buildSeatsAeroUrl(route);
       const rows = options.map(opt => {
         const ptsStr = opt.pointsNeeded.toLocaleString();
+        const portalUrl = PROGRAM_PORTAL_URLS[opt.label] || "";
+        const labelHtml = portalUrl
+          ? `<a href="${escapeHtml(portalUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--text);font-weight:700;text-decoration:underline;text-decoration-color:rgba(148,163,184,0.45);text-underline-offset:2px;" title="Open ${escapeHtml(opt.label)} portal">${escapeHtml(opt.label)} ↗</a>`
+          : `<strong>${escapeHtml(opt.label)}</strong>`;
         const affordBadge = opt.canAfford
           ? `<span class="drawer-pill good">✓ You have ${opt.userPool.toLocaleString()}</span>`
           : `<span class="drawer-pill">Need ${opt.shortfall.toLocaleString()} more</span>`;
         return `<div class="miles-row">
           <div>
-            <strong>${escapeHtml(opt.label)}</strong>: ~<strong>${ptsStr} pts</strong>
+            ${labelHtml}: ~<strong>${ptsStr} pts</strong>
             <span style="color:var(--muted);font-size:0.75rem;"> (${escapeHtml(opt.note)})</span>
           </div>
           <div class="miles-meta">
