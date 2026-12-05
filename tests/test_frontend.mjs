@@ -62,7 +62,7 @@ const ctx = vm.createContext({
 
 vm.runInContext(
   scriptCode +
-    `\n;globalThis._exports = { expandedSeriesKeys, fallbackCandidateKeysForFilterChange, resolvePriceHistoryEntry, routeTargetSummary, getSuggestedExtraLegs, corridorOfRouteKey, describeRouteKeySchedule, buildAviasalesAffiliateUrl, buildKlookAffiliateUrl, renderRoutes, renderDashboard, renderCalendarHeatmap, isRouteExpired, routeFilterSummaryPills, parsePublicRouteDraft, markDirty, clearDirty, getDirty: () => hasUnsavedChanges, selectAirline, removeAirline, friendlyAirlineLabel, searchAirlines, estimateSegmentMiles, evaluatePointsRedemptions, buildSeatsAeroUrl, setRoutes(r){ routes = r; }, getRoutes: () => routes, setHistory(h){ priceHistory = h; historyLoaded = true; } };`,
+    `\n;globalThis._exports = { expandedSeriesKeys, fallbackCandidateKeysForFilterChange, resolvePriceHistoryEntry, routeTargetSummary, getSuggestedExtraLegs, corridorOfRouteKey, describeRouteKeySchedule, buildAviasalesAffiliateUrl, buildKlookAffiliateUrl, renderRoutes, renderDashboard, renderCalendarHeatmap, isRouteExpired, routeFilterSummaryPills, parsePublicRouteDraft, markDirty, clearDirty, getDirty: () => hasUnsavedChanges, selectAirline, removeAirline, friendlyAirlineLabel, searchAirlines, estimateSegmentMiles, evaluatePointsRedemptions, buildSeatsAeroUrl, isPreviewModeAllowed, loadDemoPreviewData, setRoutes(r){ routes = r; }, getRoutes: () => routes, setHistory(h){ priceHistory = h; historyLoaded = true; } };`,
   ctx
 );
 
@@ -92,6 +92,8 @@ const {
   estimateSegmentMiles,
   evaluatePointsRedemptions,
   buildSeatsAeroUrl,
+  isPreviewModeAllowed,
+  loadDemoPreviewData,
   setRoutes,
   getRoutes,
   setHistory,
@@ -361,5 +363,17 @@ assert.ok(buildSeatsAeroUrl(bizTokyo).includes("seats.aero/search?origin=YYZ&des
 
 // Empty wallet returns no clutter
 assert.equal(Array.from(evaluatePointsRedemptions(bizTokyo, 5500, "CAD", {})).length, 0);
+
+// Verify preview-only ?demo=1 hostname guard (strictly blocked on production)
+assert.equal(isPreviewModeAllowed("flyfarescout.com"), false);
+assert.equal(isPreviewModeAllowed("www.flyfarescout.com"), false);
+assert.equal(isPreviewModeAllowed("evil-pages.dev.com"), false);
+assert.equal(isPreviewModeAllowed("abc123.fare-scout.pages.dev"), true);
+assert.equal(isPreviewModeAllowed("localhost"), true);
+assert.equal(isPreviewModeAllowed("127.0.0.1"), true);
+
+// Smoke-test loadDemoPreviewData()
+loadDemoPreviewData();
+assert.equal(getRoutes().length, 4);
 
 console.log("ALL FRONTEND TESTS PASSED!");

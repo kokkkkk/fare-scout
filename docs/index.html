@@ -585,6 +585,203 @@
     let savedStateSnapshot = null;
     let userHomeAirport = "";
     let instantCheckQuota = null;
+    let isDemoMode = false;
+
+    function isPreviewModeAllowed(hostname = (typeof window !== "undefined" && window.location ? window.location.hostname : "")) {
+      const h = String(hostname || "").trim().toLowerCase();
+      return h === "localhost" || h === "127.0.0.1" || h.endsWith(".pages.dev");
+    }
+
+    function isDemoQueryActive() {
+      if (!isPreviewModeAllowed()) return false;
+      try {
+        const params = new URLSearchParams(window.location.search || "");
+        return params.get("demo") === "1" || params.get("preview") === "1";
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function loadDemoPreviewData() {
+      isDemoMode = true;
+      currentUser = { id: "demo-preview-user", email: "preview@flyfarescout.com" };
+      userPlan = "pro";
+      userMaxRoutes = 20;
+      userHomeAirport = "YYZ";
+      deletedRouteIds = [];
+
+      document.getElementById("signedOutView").classList.add("hidden");
+      document.getElementById("signedInView").classList.remove("hidden");
+      document.getElementById("appSection").classList.remove("hidden");
+      document.getElementById("userEmailDisplay").textContent = "🧪 Preview Mode (mock data)";
+      document.getElementById("alertEmail").value = "preview@flyfarescout.com";
+      document.getElementById("currency").value = "CAD";
+      if (document.getElementById("homeAirport")) document.getElementById("homeAirport").value = "YYZ";
+      document.getElementById("alertSensitivity").value = "10";
+      setPointsWalletInputs({ aeroplan: 85000, asia_miles: 60000, amex_mr: 100000, chase_ur: 75000 });
+
+      routes = [
+        {
+          id: "demo-1",
+          name: "Toronto to Tokyo (Business)",
+          origin: "YYZ",
+          destination: "NRT",
+          depart_date: "2027-05-10",
+          return_date: "2027-05-24",
+          max_stops: 0,
+          travel_class: 3,
+          adults: 1,
+          include_airlines: "STAR_ALLIANCE",
+          exclude_airlines: "",
+          max_duration: 900,
+          outbound_times: "6,22",
+          carry_on_bags: 1,
+          checked_bags: 0,
+          checked_bags_outbound: 0,
+          checked_bags_return: 1,
+          fallback_target_price: null,
+          booked_price: null,
+          is_paused: false,
+          extra_legs: [{ mode: "train", from: "Tokyo", to: "Kyoto", round_trip: true, price: 240, url: "" }],
+        },
+        {
+          id: "demo-2",
+          name: "Toronto to London (Flexible)",
+          origin: "YYZ",
+          destination: "LHR",
+          depart_date: "2027-09-01",
+          depart_date_end: "2027-09-25",
+          trip_days: 10,
+          trip_days_max: 14,
+          return_date: "",
+          _dateRangeMode: true,
+          max_stops: 1,
+          travel_class: 1,
+          adults: 2,
+          include_airlines: "",
+          exclude_airlines: "F8",
+          max_duration: null,
+          outbound_times: "",
+          carry_on_bags: 1,
+          checked_bags: 0,
+          checked_bags_outbound: 0,
+          checked_bags_return: 0,
+          fallback_target_price: 900,
+          booked_price: null,
+          is_paused: false,
+          extra_legs: [],
+        },
+        {
+          id: "demo-3",
+          name: "Europe Open-Jaw (Booked)",
+          legs: [
+            { origin: "YYZ", destination: "IST", depart_date: "2027-08-20", checked_bags: 0 },
+            { origin: "ATH", destination: "YYZ", depart_date: "2027-09-05", checked_bags: 1 },
+          ],
+          max_stops: null,
+          travel_class: 1,
+          adults: 1,
+          include_airlines: "",
+          exclude_airlines: "",
+          max_duration: null,
+          outbound_times: "",
+          carry_on_bags: 1,
+          checked_bags: 0,
+          checked_bags_outbound: 0,
+          checked_bags_return: 0,
+          fallback_target_price: null,
+          booked_price: 1280,
+          is_paused: false,
+          extra_legs: [{ mode: "ferry", from: "Athens", to: "Santorini", round_trip: true, price: 160, url: "" }],
+        },
+        {
+          id: "demo-4",
+          name: "Past Spring Trip",
+          origin: "YYZ",
+          destination: "YVR",
+          depart_date: "2025-04-10",
+          return_date: "2025-04-15",
+          max_stops: 0,
+          travel_class: 1,
+          adults: 1,
+          carry_on_bags: 1,
+          checked_bags: 0,
+          checked_bags_outbound: 0,
+          checked_bags_return: 0,
+          is_paused: false,
+          extra_legs: [],
+        },
+      ];
+
+      const now = Date.now();
+      const mkPoints = (arr) => arr.map((p, i) => ({
+        checkedAt: new Date(now - (arr.length - 1 - i) * 12 * 3600 * 1000).toISOString(),
+        price: p,
+        typicalLow: null,
+      }));
+      const k1 = expandedSeriesKeys(routes[0], "CAD")[0].key;
+      const k2 = expandedSeriesKeys(routes[1], "CAD")[0].key;
+      const k3 = expandedSeriesKeys(routes[2], "CAD")[0].key;
+
+      priceHistory = {
+        [k1]: {
+          prices: [4850, 4790, 4920, 4680, 4520, 4490, 4380],
+          points: mkPoints([4850, 4790, 4920, 4680, 4520, 4490, 4380]),
+          latestTypicalLow: 4500,
+          latestDetails: {
+            price_level: "low",
+            baggage_estimate: { airline: "Air Canada", total_fee: 0, outbound_bags: 0, return_bags: 1, included_in_fare: true },
+            top_offers: [{
+              price: 4380,
+              airlines: ["Air Canada"],
+              stops: 0,
+              total_duration: 795,
+              extensions: ["Checked bag included"],
+              segments: [{ from: "YYZ", to: "NRT", airline: "Air Canada", flight_number: "AC 1", depart: "13:15", arrive: "15:30+1" }],
+            }],
+          },
+        },
+        [k2]: {
+          prices: [940, 910, 885, 860],
+          points: mkPoints([940, 910, 885, 860]),
+          latestTypicalLow: 880,
+          latestDetails: {
+            mode: "date_range",
+            price_level: "low",
+            best_dates: [
+              { depart: "2027-09-02", return: "2027-09-12", price: 895, low_price: false },
+              { depart: "2027-09-05", return: "2027-09-17", price: 860, low_price: true },
+              { depart: "2027-09-08", return: "2027-09-20", price: 875, low_price: true },
+              { depart: "2027-09-12", return: "2027-09-24", price: 920, low_price: false },
+              { depart: "2027-09-15", return: "2027-09-28", price: 950, low_price: false },
+              { depart: "2027-09-19", return: "2027-10-01", price: 910, low_price: false },
+            ],
+          },
+        },
+        [k3]: {
+          prices: [1310, 1290, 1245, 1195],
+          points: mkPoints([1310, 1290, 1245, 1195]),
+          latestTypicalLow: 1220,
+          latestDetails: {
+            price_level: "low",
+            top_offers: [{
+              price: 1195,
+              airlines: ["Turkish Airlines"],
+              stops: 0,
+              total_duration: 605,
+              extensions: ["Checked bag included"],
+              segments: [{ from: "YYZ", to: "IST", airline: "Turkish Airlines", flight_number: "TK 18", depart: "21:30", arrive: "14:35+1" }],
+            }],
+          },
+        },
+      };
+      historyLoaded = true;
+      instantCheckQuota = { configured: true, allowed: true, total_searches_left: 180, reserved_for_scheduled: 60 };
+      clearDirty();
+      renderRoutes();
+      switchTab("dashboard");
+      setStatus("🧪 Preview Mode active — all edits stay local in your browser (no DB or API credits used).");
+    }
 
     function normalizeRouteForSnapshot(r) {
       const isMulti = Array.isArray(r.legs) && r.legs.length > 0;
@@ -696,7 +893,11 @@
 
     async function discardChanges() {
       clearDirty();
-      await loadUserData();
+      if (isDemoMode) {
+        loadDemoPreviewData();
+      } else {
+        await loadUserData();
+      }
       showToast("Discarded unsaved changes.", false);
     }
 
@@ -769,6 +970,10 @@
     }
 
     function initSupabase() {
+      if (isDemoQueryActive()) {
+        loadDemoPreviewData();
+        return;
+      }
       const cfg = window.FARESCOUT_SUPABASE || {};
       if (!cfg.url || !cfg.anonKey) {
         document.getElementById("setupNotice").classList.remove("hidden");
@@ -1160,6 +1365,11 @@
     }
 
     async function signOut() {
+      if (isDemoMode) {
+        isDemoMode = false;
+        window.location.href = window.location.origin + window.location.pathname;
+        return;
+      }
       if (!supabaseClient) return;
       await supabaseClient.auth.signOut();
       setAuthStatus("Signed out.");
@@ -1855,7 +2065,12 @@
 
     async function checkRouteNow(routeIdx, routeKey, btnEl) {
       const r = routes[routeIdx];
-      if (!r || !supabaseClient || !currentUser) return;
+      if (!r) return;
+      if (isDemoMode) {
+        showToast("🧪 Preview Mode: instant check is mocked locally (0 SerpApi credits used).", false);
+        return;
+      }
+      if (!supabaseClient || !currentUser) return;
       if (instantCheckQuota && instantCheckQuota.allowed === false) {
         showToast(instantCheckQuota.reason || "Automatic twice-daily checks are still running. Instant checks resume when quota resets.", true);
         return;
@@ -3749,6 +3964,10 @@
     }
 
     async function loadUserData() {
+      if (isDemoMode) {
+        loadDemoPreviewData();
+        return;
+      }
       if (!supabaseClient || !currentUser) return;
       setStatus("Loading your routes & price history...");
       deletedRouteIds = [];
@@ -3831,6 +4050,13 @@
     }
 
     async function saveAll() {
+      if (isDemoMode) {
+        clearDirty();
+        renderRoutes();
+        if (activeTab === "dashboard") renderDashboard();
+        showToast("🧪 Preview Mode: saved locally in browser (Supabase not modified).", false);
+        return;
+      }
       if (!supabaseClient || !currentUser) return;
 
       const alertEmail = document.getElementById("alertEmail").value.trim();
