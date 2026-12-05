@@ -290,8 +290,19 @@
 
         <div id="publicTrendsSection" class="live-trends-section hidden">
           <div class="live-trends-head">
-            <h2>📈 Live Tracked Fare Trends</h2>
-            <span>Anonymous recent price checks · Click any route to start tracking</span>
+            <div>
+              <h2>📈 Live Tracked Fare Trends</h2>
+              <span>Anonymous recent price checks · Click any route to start tracking</span>
+            </div>
+            <select id="publicCurrencySelect" onchange="onPublicCurrencyChange(this.value)" style="width:auto;padding:5px 10px;font-size:0.78rem;" aria-label="Display currency">
+              <option value="CAD">CAD</option>
+              <option value="USD">USD</option>
+              <option value="EUR">EUR</option>
+              <option value="GBP">GBP</option>
+              <option value="HKD">HKD</option>
+              <option value="TWD">TWD</option>
+              <option value="JPY">JPY</option>
+            </select>
           </div>
           <div id="publicTrendsGrid" class="trend-grid"></div>
         </div>
@@ -549,19 +560,96 @@
       }
     }
 
+    const METRO_CITY_OVERRIDES = {
+      YYZ: "Toronto", YTZ: "Toronto", YUL: "Montreal", YVR: "Vancouver", YYC: "Calgary", YOW: "Ottawa", YWG: "Winnipeg", YYQ: "Churchill",
+      JFK: "New York", EWR: "New York", LGA: "New York", LAX: "Los Angeles", SFO: "San Francisco", ORD: "Chicago", BOS: "Boston", SEA: "Seattle", MIA: "Miami",
+      LHR: "London", LGW: "London", STN: "London", CDG: "Paris", ORY: "Paris", AMS: "Amsterdam", FRA: "Frankfurt", MUC: "Munich",
+      FCO: "Rome", MXP: "Milan", BCN: "Barcelona", MAD: "Madrid", LIS: "Lisbon", ATH: "Athens", IST: "Istanbul", BUD: "Budapest", ZRH: "Zurich",
+      NRT: "Tokyo", HND: "Tokyo", KIX: "Osaka", ICN: "Seoul", GMP: "Seoul", HKG: "Hong Kong", TPE: "Taipei", SIN: "Singapore", BKK: "Bangkok", SYD: "Sydney"
+    };
+
+    function friendlyAirportCity(code) {
+      const upper = String(code || "").trim().toUpperCase();
+      if (!upper) return "";
+      if (METRO_CITY_OVERRIDES[upper]) return METRO_CITY_OVERRIDES[upper];
+      return airportCityName(upper) || upper;
+    }
+
+    function detectVisitorCurrency() {
+      try {
+        const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone || "").toLowerCase();
+        const lang = (navigator.language || "").toLowerCase();
+        if (tz.includes("toronto") || tz.includes("vancouver") || tz.includes("montreal") || tz.includes("edmonton") || tz.includes("winnipeg") || tz.includes("halifax") || lang.endsWith("-ca")) return "CAD";
+        if (tz.includes("london") || lang.endsWith("-gb")) return "GBP";
+        if (tz.includes("hong_kong") || lang.endsWith("-hk")) return "HKD";
+        if (tz.includes("taipei") || lang.endsWith("-tw")) return "TWD";
+        if (tz.includes("tokyo") || lang.startsWith("ja")) return "JPY";
+        if (tz.startsWith("europe/")) return "EUR";
+        if (tz.startsWith("america/") || lang.endsWith("-us")) return "USD";
+      } catch (_) {}
+      return "CAD";
+    }
+
+    const FALLBACK_FX_FROM_CAD = { CAD: 1, USD: 0.72, EUR: 0.67, GBP: 0.57, HKD: 5.6, TWD: 23.2, JPY: 110 };
+    let fxRatesFromCad = { ...FALLBACK_FX_FROM_CAD };
+    let fxLoaded = false;
+    let publicDisplayCurrency = detectVisitorCurrency();
+    let cachedPublicTrends = null;
+
+    async function ensureFxRates() {
+      if (fxLoaded) return fxRatesFromCad;
+      fxLoaded = true;
+      try {
+        const cached = window.sessionStorage && window.sessionStorage.getItem("fs_fx_cad");
+        if (cached) {
+          fxRatesFromCad = { ...FALLBACK_FX_FROM_CAD, ...JSON.parse(cached), CAD: 1 };
+          return fxRatesFromCad;
+        }
+        const res = await fetch("https://api.frankfurter.dev/v1/latest?base=CAD&symbols=USD,EUR,GBP,HKD,JPY");
+        if (res.ok) {
+          const d = await res.json();
+          if (d && d.rates) {
+            fxRatesFromCad = { ...FALLBACK_FX_FROM_CAD, ...d.rates, CAD: 1 };
+            if (window.sessionStorage) window.sessionStorage.setItem("fs_fx_cad", JSON.stringify(fxRatesFromCad));
+          }
+        }
+      } catch (_) {}
+      return fxRatesFromCad;
+    }
+
+    function convertCurrency(amount, fromCurr, toCurr) {
+      const f = String(fromCurr || "CAD").toUpperCase();
+      const t = String(toCurr || "CAD").toUpperCase();
+      if (f === t) return Number(amount);
+      const fromRate = fxRatesFromCad[f] || 1;
+      const toRate = fxRatesFromCad[t] || 1;
+      return (Number(amount) / fromRate) * toRate;
+    }
+
+    function onPublicCurrencyChange(curr) {
+      publicDisplayCurrency = curr || "CAD";
+      renderPublicLiveTrends();
+    }
+
     function parsePublicRouteKey(routeKey) {
       const parts = String(routeKey || "").split("|");
       if ((parts[0] === "SIMPLE" || parts[0] === "RANGE") && parts.length >= 6) {
+        const c1 = friendlyAirportCity(parts[1]);
+        const c2 = friendlyAirportCity(parts[2]);
         return {
-          title: `${parts[1]} → ${parts[2]}`,
+          title: `${c1} → ${c2}`,
+          codes: `${parts[1]} → ${parts[2]}`,
           schedule: describeRouteKeySchedule(routeKey),
           currency: parts[5] || "CAD"
         };
       }
       if (parts[0] === "MULTI" && parts.length >= 3) {
-        const legs = parts[1].split(";").map(seg => seg.split("@")[0].replace("-", "→"));
+        const segs = parts[1].split(";").map(seg => seg.split("@")[0].split("-"));
+        const cityParts = segs.map(([o, d]) => `${friendlyAirportCity(o)}→${friendlyAirportCity(d)}`);
+        const codeParts = segs.map(([o, d]) => `${o}→${d}`);
         return {
-          title: legs.join(" · "),
+          title: cityParts.join(" · "),
+          codes: codeParts.join(" · "),
           schedule: "Multi-city open-jaw",
           currency: parts[2] || "CAD"
         };
@@ -584,16 +672,49 @@
       return `<svg class="trend-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${coords}" /></svg>`;
     }
 
-    async function loadPublicLiveTrends() {
+    function renderPublicLiveTrends() {
       const section = document.getElementById("publicTrendsSection");
       const grid = document.getElementById("publicTrendsGrid");
-      if (!supabaseClient || !section || !grid) return;
+      const sel = document.getElementById("publicCurrencySelect");
+      if (!section || !grid || !cachedPublicTrends) return;
+      if (sel) sel.value = publicDisplayCurrency;
+
+      const targetCurr = publicDisplayCurrency;
+      const cards = [];
+      for (const [key, info] of cachedPublicTrends.entries()) {
+        if (cards.length >= 6) break;
+        const meta = parsePublicRouteKey(key);
+        if (!meta) continue;
+        const latest = convertCurrency(info.prices[info.prices.length - 1], meta.currency, targetCurr);
+        const lowest = convertCurrency(Math.min(...info.prices), meta.currency, targetCurr);
+        const isDeal = info.latestTypicalLow && info.prices[info.prices.length - 1] <= info.latestTypicalLow;
+        cards.push(`<div class="trend-card" onclick="document.getElementById('googleSignInBtn')?.scrollIntoView({behavior:'smooth',block:'center'})">
+          <div class="trend-route">${escapeHtml(meta.title)} <span style="font-size:0.74rem;font-weight:500;color:var(--muted);">(${escapeHtml(meta.codes)})</span></div>
+          <div class="trend-sched">${escapeHtml(meta.schedule)}</div>
+          <div class="trend-price-row">
+            <div class="trend-price ${isDeal ? "good" : ""}">${Math.round(latest)} ${escapeHtml(targetCurr)}</div>
+            <div class="trend-low">${isDeal ? "🔥 Below typical" : `Low: ${Math.round(lowest)} ${escapeHtml(targetCurr)}`}</div>
+          </div>
+          ${buildSparklineSvg(info.prices.slice(-14))}
+        </div>`);
+      }
+      if (cards.length) {
+        grid.innerHTML = cards.join("");
+        section.classList.remove("hidden");
+      }
+    }
+
+    async function loadPublicLiveTrends() {
+      if (!supabaseClient) return;
       try {
-        const { data, error } = await supabaseClient
-          .from("price_history")
-          .select("route_key, price, typical_low, checked_at")
-          .order("checked_at", { ascending: false })
-          .limit(120);
+        const [{ data, error }] = await Promise.all([
+          supabaseClient
+            .from("price_history")
+            .select("route_key, price, typical_low, checked_at")
+            .order("checked_at", { ascending: false })
+            .limit(120),
+          ensureFxRates()
+        ]);
         if (error || !Array.isArray(data) || !data.length) return;
 
         const grouped = new Map();
@@ -610,28 +731,8 @@
           }
         });
 
-        const cards = [];
-        for (const [key, info] of grouped.entries()) {
-          if (cards.length >= 6) break;
-          const meta = parsePublicRouteKey(key);
-          if (!meta) continue;
-          const latest = info.prices[info.prices.length - 1];
-          const lowest = Math.min(...info.prices);
-          const isDeal = info.latestTypicalLow && latest <= info.latestTypicalLow;
-          cards.push(`<div class="trend-card" onclick="document.getElementById('googleSignInBtn')?.scrollIntoView({behavior:'smooth',block:'center'})">
-            <div class="trend-route">${escapeHtml(meta.title)}</div>
-            <div class="trend-sched">${escapeHtml(meta.schedule)}</div>
-            <div class="trend-price-row">
-              <div class="trend-price ${isDeal ? "good" : ""}">${Math.round(latest)} ${escapeHtml(meta.currency)}</div>
-              <div class="trend-low">${isDeal ? "🔥 Below typical" : `Low: ${Math.round(lowest)} ${escapeHtml(meta.currency)}`}</div>
-            </div>
-            ${buildSparklineSvg(info.prices.slice(-14))}
-          </div>`);
-        }
-        if (cards.length) {
-          grid.innerHTML = cards.join("");
-          section.classList.remove("hidden");
-        }
+        cachedPublicTrends = grouped;
+        renderPublicLiveTrends();
       } catch (_) {}
     }
 
