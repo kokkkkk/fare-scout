@@ -11,6 +11,7 @@ create table if not exists public.user_settings (
   max_routes integer not null default 3 check (max_routes >= 1),
   currency text not null default 'CAD',
   home_airport text,
+  points_wallet jsonb,
   min_data_points_for_sd integer not null default 14 check (min_data_points_for_sd >= 2),
   fallback_discount_pct numeric not null default 10 check (fallback_discount_pct > 0 and fallback_discount_pct < 100),
   updated_at timestamptz not null default now()
@@ -146,7 +147,8 @@ grant usage, select on all sequences in schema public to authenticated, service_
 -- =====================================================================
 
 alter table public.user_settings
-  add column if not exists home_airport text;
+  add column if not exists home_airport text,
+  add column if not exists points_wallet jsonb;
 
 alter table public.routes
   add column if not exists trip_days_max integer check (trip_days_max is null or (trip_days_max >= 1 and trip_days_max <= 365)),
