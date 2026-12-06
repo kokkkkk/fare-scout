@@ -275,12 +275,29 @@
     .empty-hero { text-align: center; padding: 26px 12px; }
     .empty-hero h3 { margin: 0 0 8px; font-size: 1.15rem; }
     .empty-hero p { margin: 0 auto 18px; max-width: 480px; color: var(--muted); font-size: 0.88rem; line-height: 1.55; }
-    @media (max-width: 640px) { .ai-row { grid-template-columns: 1fr; } }
     .footer { text-align: center; margin-top: 28px; font-size: 0.78rem; color: var(--muted); }
     @media (max-width: 640px) {
+      body { padding: 14px 12px 72px; }
+      input, select { font-size: 16px; }
       .hero h1 { font-size: 1.65rem; }
-      .topbar { padding: 12px; }
-      .card { padding: 16px; }
+      .topbar { padding: 12px; gap: 10px; }
+      .tabs { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
+      .tab-btn { text-align: center; padding: 9px 10px; }
+      .topbar-right { width: 100%; justify-content: space-between; }
+      .user-meta { flex: 1 1 100%; justify-content: space-between; font-size: 0.78rem; }
+      .card { padding: 15px; }
+      .ai-row { grid-template-columns: 1fr; }
+      .route-pill-bar { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 4px; scrollbar-width: none; }
+      .route-pill-bar::-webkit-scrollbar { display: none; }
+      .route-pill { flex: 0 0 auto; white-space: nowrap; }
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+      .kpi { padding: 10px 11px; }
+      .kpi-value { font-size: 1.06rem; }
+      .dash-quick-actions { width: 100%; }
+      .btn-ghost { padding: 8px 11px; min-height: 36px; font-size: 0.78rem; }
+      .btn-link, .btn-cta, .btn-klook { min-height: 36px; }
+      .unsaved-bar { left: 12px; right: 12px; bottom: 12px; transform: none; max-width: none; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+      .toast { left: 12px; right: 12px; bottom: 14px; max-width: none; }
     }
   </style>
 </head>
