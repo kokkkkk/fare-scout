@@ -3291,7 +3291,11 @@
       const el = document.getElementById("planQuotaBadge");
       if (!el) return;
       const planLabel = userPlan === "pro" ? "Pro" : "Free";
-      el.textContent = `${planLabel} · ${routes.length}/${userMaxRoutes} routes`;
+      const activeCount = routes.filter(r => !isRouteExpired(r)).length;
+      const pastCount = routes.length - activeCount;
+      el.textContent = pastCount > 0
+        ? `${planLabel} · ${activeCount}/${userMaxRoutes} active (+${pastCount} past)`
+        : `${planLabel} · ${activeCount}/${userMaxRoutes} routes`;
       el.classList.toggle("nonstop", userPlan === "pro");
     }
 
@@ -3692,8 +3696,9 @@
     }
 
     function addRoute() {
-      if (routes.length >= userMaxRoutes) {
-        const msg = `Route limit reached (${routes.length}/${userMaxRoutes} on ${userPlan === "pro" ? "Pro" : "Free"} plan). Remove a route to add another.`;
+      const activeCount = routes.filter(r => !isRouteExpired(r)).length;
+      if (activeCount >= userMaxRoutes) {
+        const msg = `Route limit reached (${activeCount}/${userMaxRoutes} active on ${userPlan === "pro" ? "Pro" : "Free"} plan). Remove a route to add another.`;
         setStatus(msg, true);
         showToast(msg, true);
         return;
@@ -3744,8 +3749,9 @@
         showToast("Describe your trip or the change you want (e.g. 'make it nonstop and add 1 checked bag').", true);
         return;
       }
-      if (targetIdx === null && routes.length >= userMaxRoutes) {
-        const msg = `Route limit reached (${routes.length}/${userMaxRoutes} on ${userPlan === "pro" ? "Pro" : "Free"} plan). Select an existing route above to update it, or remove one first.`;
+      const activeCount = routes.filter(r => !isRouteExpired(r)).length;
+      if (targetIdx === null && activeCount >= userMaxRoutes) {
+        const msg = `Route limit reached (${activeCount}/${userMaxRoutes} active on ${userPlan === "pro" ? "Pro" : "Free"} plan). Select an existing route above to update it, or remove one first.`;
         showToast(msg, true);
         return;
       }
