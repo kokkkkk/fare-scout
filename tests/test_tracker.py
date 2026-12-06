@@ -38,6 +38,41 @@ def test_build_route_key_variants():
     }
     assert tracker.build_route_key(multi, "CAD") == "MULTI|YYZ-IST@2027-08-29;ATH-YYZ@2027-10-16|CAD"
 
+    biz = dict(
+        simple,
+        travel_class=3,
+        adults=2,
+        include_airlines="STAR_ALLIANCE",
+        max_duration=840,
+        outbound_times="6,22",
+    )
+    assert tracker.build_route_key(biz, "CAD") == "SIMPLE|YYZ|BUD|2027-06-01|2027-06-21|CAD|C3|A2|IN=STAR_ALLIANCE|D840|T6,22"
+
+    flex_range = dict(flex, trip_days_max=8)
+    assert tracker.build_route_key(flex_range, "CAD") == "RANGE|YYZ|YWG|2027-10-29..2027-11-26|5-8D|CAD|S1"
+
+
+def test_frequent_traveller_params_and_alerts():
+    assert tracker._serpapi_travel_class_param({"travel_class": 1}) is None
+    assert tracker._serpapi_travel_class_param({"travel_class": 3}) == "3"
+    assert tracker._serpapi_adults_param({"adults": 1}) is None
+    assert tracker._serpapi_adults_param({"adults": 2}) == "2"
+    assert tracker._normalize_airline_codes("lh, ac, STAR_ALLIANCE") == "AC,LH,STAR_ALLIANCE"
+    assert tracker._serpapi_max_duration_param({"max_duration": 720}) == "720"
+    assert tracker._serpapi_outbound_times_param({"outbound_times": "6,22"}) == "6,22"
+    assert tracker.is_route_expired({"depart_date": "2020-01-01"}, today_iso="2026-12-05") is True
+    assert tracker.is_route_expired({"depart_date": "2027-06-01"}, today_iso="2026-12-05") is False
+
+    # Paused route never alerts
+    paused = {"name": "Paused", "origin": "YYZ", "destination": "NRT", "depart_date": "2027-06-01", "is_paused": True}
+    assert tracker.evaluate_alert(paused, tracker.FlightQuote(400.0, typical_low=900.0), [], "CAD", 14, 10.0) is None
+
+    # Booked route alerts only when fare drops below booked_price
+    booked = {"name": "Booked", "origin": "YYZ", "destination": "NRT", "depart_date": "2027-06-01", "booked_price": 950}
+    assert tracker.evaluate_alert(booked, tracker.FlightQuote(960.0), [], "CAD", 14, 10.0) is None
+    credit_alert = tracker.evaluate_alert(booked, tracker.FlightQuote(880.0), [], "CAD", 14, 10.0)
+    assert credit_alert is not None and "70 CAD below your booked price" in credit_alert
+
 
 def test_serpapi_stops_param():
     assert tracker._serpapi_stops_param({}) is None

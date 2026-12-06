@@ -93,6 +93,12 @@ deno check supabase/functions/fare-scout-connector/index.ts
 
 ---
 
+## Roadmap (Future Ideas)
+
+- **Live Award Availability Alerts (Seats.aero API):** Integrate the [Seats.aero](https://seats.aero) API to track real-time saver award seat inventory and send alerts when target redemptions (e.g., 75k Aeroplan Business Class or Asia Miles saver seats) open on a tracked route.
+
+---
+
 ## Support & Contact
 
 - **Website:** https://flyfarescout.com
