@@ -74,6 +74,35 @@ def test_frequent_traveller_params_and_alerts():
     assert credit_alert is not None and "70 CAD below your booked price" in credit_alert
 
 
+def test_quota_auto_throttle_and_caching():
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime(2026, 12, 22, 12, 0, tzinfo=timezone.utc)  # 10 days left (Dec 22..31)
+    # 0 searches left -> None (skip fetches)
+    assert tracker.compute_min_check_interval_hours(0, 6, now=now) is None
+    # Plenty of quota (6*2*10 + 15 = 135) -> 0h (no throttle)
+    assert tracker.compute_min_check_interval_hours(160, 6, now=now) == 0
+    # Enough for 1x/day (6*1*10 = 60) -> 20h throttle
+    assert tracker.compute_min_check_interval_hours(75, 6, now=now) == 20
+    # Very tight (30 left vs 60 needed for 1x/day) -> ~48h stretch
+    stretched = tracker.compute_min_check_interval_hours(30, 6, now=now)
+    assert stretched is not None and 40 <= stretched <= 72
+
+    # Extra-leg 14-day cache reuse
+    cfg = {"extra_legs": [{"mode": "train", "from": "Winnipeg", "to": "Churchill", "round_trip": True}]}
+    cached_det = {"extra_estimates": [{"mode": "train", "from": "Winnipeg", "to": "Churchill", "round_trip": True, "price": 540.0, "estimated": True}]}
+    reused = tracker._reuse_cached_extra_legs(cfg, cached_det, now - timedelta(days=3), now)
+    assert reused is not None and reused[0]["price"] == 540.0
+    # Stale (>14d) -> None (re-estimate)
+    assert tracker._reuse_cached_extra_legs(cfg, cached_det, now - timedelta(days=20), now) is None
+
+    # Built-in bag table includes Iberia and Air China (0 SerpApi web calls)
+    first_ib, _, _, src_ib = tracker._lookup_airline_bag_fee("Iberia", "CAD", {})
+    assert src_ib == "airline_table" and first_ib == 95
+    first_ca, _, _, src_ca = tracker._lookup_airline_bag_fee("Air China", "CAD", {})
+    assert src_ca == "airline_table" and first_ca == 0
+
+
 def test_serpapi_stops_param():
     assert tracker._serpapi_stops_param({}) is None
     assert tracker._serpapi_stops_param({"max_stops": 0}) == "1"

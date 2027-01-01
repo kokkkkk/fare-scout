@@ -4,7 +4,7 @@ const SUPABASE_ANON_KEY = "sb_publishable_56O88QGote3kxcViNCMMdg_AqZnxKmz";
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const RATE_LIMIT_MAX_REQUESTS = 5;
 const QUOTA_CACHE_TTL_MS = 5 * 60 * 1000;
-const SCHEDULED_RUNS_PER_DAY = 2; // 9 AM & 9 PM EST
+const SCHEDULED_RUNS_PER_DAY = 1; // Daily scheduled run (9 AM EST)
 const EXTRA_SAFETY_BUFFER = 10;
 
 const userCheckBuckets = new Map();
@@ -96,7 +96,7 @@ export function evaluateInstantQuota({
     days_remaining: effectiveDays,
     reason: allowed
       ? ""
-      : `Automatic twice-daily checks are still running! Instant on-demand checks are temporarily unavailable to reserve quota (${remaining} left, ${reservedForScheduled} reserved for scheduled tracking).`,
+      : `Automatic daily checks are still running! Instant on-demand checks are temporarily unavailable to reserve quota (${remaining} left, ${reservedForScheduled} reserved for scheduled tracking).`,
   };
 }
 
