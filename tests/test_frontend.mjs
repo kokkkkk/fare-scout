@@ -304,13 +304,13 @@ const checkCtx = vm.createContext({ URL, URLSearchParams, Map, Date, Number, Str
 vm.runInContext(checkRouteSrc + "\n;globalThis._q = { evaluateInstantQuota };", checkCtx);
 const { evaluateInstantQuota } = checkCtx._q;
 
-// 10 days left in month, 4 active calls/run => 4 * 2 * 10 + 10 = 90 reserved
+// 10 days left in month, 4 active calls/run (1x/day) => 4 * 1 * 10 + 10 = 50 reserved
 const fixedNow = new Date("2026-12-22T12:00:00Z"); // 10 days remaining (Dec 22..31)
-const lowQuota = evaluateInstantQuota({ totalSearchesLeft: 90, activeCallsPerRun: 4, now: fixedNow });
-assert.equal(lowQuota.reserved_for_scheduled, 90);
+const lowQuota = evaluateInstantQuota({ totalSearchesLeft: 50, activeCallsPerRun: 4, now: fixedNow });
+assert.equal(lowQuota.reserved_for_scheduled, 50);
 assert.equal(lowQuota.allowed, false);
 
-const okQuota = evaluateInstantQuota({ totalSearchesLeft: 120, activeCallsPerRun: 4, now: fixedNow });
+const okQuota = evaluateInstantQuota({ totalSearchesLeft: 80, activeCallsPerRun: 4, now: fixedNow });
 assert.equal(okQuota.allowed, true);
 
 // Ensure connector button label typo is fixed

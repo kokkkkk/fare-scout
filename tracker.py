@@ -682,6 +682,31 @@ AIRLINE_CHECKED_BAG_FEES: dict[str, tuple[float, float, str]] = {
     "ryanair": (55.0, 75.0, "https://www.ryanair.com/gb/en/useful-info/help-centre/fees"),
     "easyjet": (55.0, 75.0, "https://www.easyjet.com/en/help/baggage/cabin-bags-and-hold-luggage"),
     "calm air": (0.0, 50.0, "https://www.calmair.com/baggage"),
+    "iberia": (95.0, 125.0, "https://www.iberia.com/ca/luggage/allowance/"),
+    "air europa": (95.0, 125.0, "https://www.aireuropa.com/en/flights/baggage"),
+    "vueling": (55.0, 75.0, "https://www.vueling.com/en/vueling-services/prepare-your-trip/luggage"),
+    "ita airways": (95.0, 125.0, "https://www.ita-airways.com/en_ca/fly-ita/baggage/checked-baggage.html"),
+    "air china": (0.0, 0.0, "https://www.airchina.ca/CA/GB/info/checked-baggage/"),
+    "china eastern": (0.0, 0.0, "https://us.ceair.com/en/baggage.html"),
+    "china southern": (0.0, 0.0, "https://www.csair.com/en/tourguide/luggage_service/"),
+    "korean air": (0.0, 0.0, "https://www.koreanair.com/contents/plan-your-travel/baggage/checked-baggage/free-baggage"),
+    "asiana": (0.0, 0.0, "https://flyasiana.com/C/US/EN/contents/free-baggage"),
+    "singapore airlines": (0.0, 0.0, "https://www.singaporeair.com/en_UK/ca/travel-info/baggage/checked-baggage/"),
+    "finnair": (95.0, 125.0, "https://www.finnair.com/ca-en/baggage-on-finnair-flights"),
+    "sas": (95.0, 125.0, "https://www.flysas.com/en/travel-info/baggage/checked-baggage/"),
+    "aer lingus": (95.0, 125.0, "https://www.aerlingus.com/prepare/bags/checked-baggage/"),
+    "austrian": (100.0, 130.0, "https://www.austrian.com/ca/en/checked-baggage"),
+    "brussels airlines": (95.0, 125.0, "https://www.brusselsairlines.com/ca/en/extra-services/baggage/checked-baggage"),
+    "qantas": (0.0, 130.0, "https://www.qantas.com/ca/en/travel-info/baggage/checked-baggage.html"),
+    "air new zealand": (0.0, 130.0, "https://www.airnewzealand.ca/checked-in-baggage"),
+    "etihad": (0.0, 0.0, "https://www.etihad.com/en-ca/fly-etihad/baggage"),
+    "jetblue": (50.0, 70.0, "https://www.jetblue.com/at-the-airport/baggage-information"),
+    "alaska": (50.0, 65.0, "https://www.alaskaair.com/content/travel-info/baggage/checked-bags"),
+    "southwest": (0.0, 0.0, "https://www.southwest.com/html/customer-service/baggage/checked-bags-pol.html"),
+    "spirit": (65.0, 85.0, "https://www.spirit.com/optional-services"),
+    "frontier": (65.0, 85.0, "https://www.flyfrontier.com/travel/travel-info/bag-options/"),
+    "zipair": (70.0, 90.0, "https://www.zipair.net/en/service/baggage"),
+    "starlux": (0.0, 0.0, "https://www.starlux-airlines.com/en-US/check-in-fly/baggage-information/checked-baggage"),
 }
 
 CURRENCY_FROM_CAD = {"CAD": 1.0, "USD": 0.72, "EUR": 0.67, "GBP": 0.57, "HKD": 5.6, "TWD": 23.2, "JPY": 110.0, "AUD": 1.12, "SGD": 0.97}
@@ -1318,6 +1343,106 @@ def seed_popular_routes_via_travelpayouts(client: SupabaseRestClient, currency: 
         print(f"[Info] Seeded {seeded} popular benchmark route(s) via Travelpayouts free API.")
 
 
+def _parse_iso_dt(value: Optional[str]) -> Optional[datetime]:
+    if not value:
+        return None
+    raw = str(value).strip()
+    if raw.endswith("Z"):
+        raw = raw[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(raw)
+        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def get_serpapi_searches_left() -> Optional[int]:
+    """Query SerpApi's free /account.json endpoint (0 credits) for remaining monthly searches."""
+    api_key = os.environ.get("SERPAPI_KEY", "").strip()
+    if not api_key:
+        return None
+    try:
+        resp = requests.get("https://serpapi.com/account.json", params={"api_key": api_key}, timeout=15)
+        resp.raise_for_status()
+        data = resp.json()
+        for field in ("total_searches_left", "plan_searches_left"):
+            val = data.get(field)
+            if isinstance(val, (int, float)) and not isinstance(val, bool):
+                return max(0, int(val))
+    except Exception as e:
+        print(f"[Warn] Could not check SerpApi account quota: {type(e).__name__}: {e}")
+    return None
+
+
+def compute_min_check_interval_hours(
+    searches_left: Optional[int],
+    active_route_keys: int,
+    now: Optional[datetime] = None,
+) -> Optional[int]:
+    """
+    Determine minimum hours between checks per route_key so monthly SerpApi quota lasts the month.
+    Returns:
+      - None: quota exhausted (0 left) -> skip all SerpApi flight fetches
+      - 0: plenty of quota for normal scheduled frequency
+      - 20..72: auto-throttle interval in hours (e.g. 20h = ~1x/day, 44h = ~every 2 days)
+    """
+    if searches_left is None:
+        return 0
+    if searches_left <= 0:
+        return None
+
+    ref = now or datetime.now(timezone.utc)
+    next_month = (ref.replace(day=28) + timedelta(days=4)).replace(day=1)
+    last_day = (next_month - timedelta(days=1)).day
+    days_left = max(1, last_day - ref.day + 1)
+    keys = max(1, int(active_route_keys))
+
+    needed_twice_daily = keys * 2 * days_left
+    needed_once_daily = keys * 1 * days_left
+
+    if searches_left >= needed_twice_daily + 15:
+        return 0
+    if searches_left >= needed_once_daily:
+        return 20
+    # Stretch tight remaining credits across the rest of the month (up to 72h interval)
+    ratio = needed_once_daily / max(1, searches_left)
+    return min(72, max(24, int(round(24 * ratio))))
+
+
+def _reuse_cached_extra_legs(
+    configured_route: dict,
+    cached_details: Optional[dict],
+    cached_at: Optional[datetime],
+    now: datetime,
+) -> Optional[list[dict]]:
+    """Reuse extra_estimates from price_history.details if <14 days old and legs match (saves SerpApi credits)."""
+    raw_extras = configured_route.get("extra_legs")
+    if not isinstance(raw_extras, list) or not raw_extras:
+        return []
+    if not isinstance(cached_details, dict) or not cached_at:
+        return None
+    if (now - cached_at) > timedelta(days=14):
+        return None
+    prev_list = cached_details.get("extra_estimates")
+    if not isinstance(prev_list, list) or len(prev_list) != len(raw_extras):
+        return None
+    for cfg, prev in zip(raw_extras, prev_list):
+        if not isinstance(cfg, dict) or not isinstance(prev, dict):
+            return None
+        # If user added a manual price override, recompute cleanly (costs 0 SerpApi credits)
+        if isinstance(cfg.get("price"), (int, float)) and cfg["price"] > 0:
+            return None
+        if (
+            str(cfg.get("from") or "").strip().lower() != str(prev.get("from") or "").strip().lower()
+            or str(cfg.get("to") or "").strip().lower() != str(prev.get("to") or "").strip().lower()
+            or str(cfg.get("mode") or "train").strip().lower() != str(prev.get("mode") or "train").strip().lower()
+            or bool(cfg.get("round_trip", True)) != bool(prev.get("round_trip", True))
+            or not (isinstance(prev.get("price"), (int, float)) and prev["price"] > 0)
+        ):
+            return None
+    return prev_list
+
+
 def run_supabase_mode(supabase_url: str, service_role_key: str):
     client = SupabaseRestClient(supabase_url, service_role_key)
     settings_rows = client.select("user_settings", {"select": "*"})
@@ -1328,17 +1453,73 @@ def run_supabase_mode(supabase_url: str, service_role_key: str):
         return
 
     settings_by_user = {row["user_id"]: row for row in settings_rows}
-    history_rows = client.select("price_history", {"select": "route_key,price", "order": "checked_at.asc"})
+    history_rows = client.select(
+        "price_history",
+        {"select": "route_key,price,checked_at,details", "order": "checked_at.asc"},
+    )
     history_by_key: dict[str, list[float]] = {}
+    last_checked_by_key: dict[str, datetime] = {}
+    last_details_by_key: dict[str, dict] = {}
+    bag_cache: dict = {}
+    now_utc = datetime.now(timezone.utc)
+
     for row in history_rows:
         try:
-            history_by_key.setdefault(row["route_key"], []).append(float(row["price"]))
+            rk = row["route_key"]
+            history_by_key.setdefault(rk, []).append(float(row["price"]))
+            dt = _parse_iso_dt(row.get("checked_at"))
+            if dt is not None:
+                last_checked_by_key[rk] = dt
+            det = row.get("details")
+            if isinstance(det, dict):
+                last_details_by_key[rk] = det
+                # Pre-warm bag_cache from recent (<14d) baggage_estimate to avoid repeat web lookups
+                bag_est = det.get("baggage_estimate")
+                if (
+                    isinstance(bag_est, dict)
+                    and dt is not None
+                    and (now_utc - dt) <= timedelta(days=14)
+                    and bag_est.get("airline")
+                    and bag_est.get("currency")
+                    and isinstance(bag_est.get("first_bag_fee"), (int, float))
+                ):
+                    bkey = (str(bag_est["airline"]).strip().lower(), str(bag_est["currency"]).strip().upper())
+                    bag_cache[bkey] = (
+                        float(bag_est["first_bag_fee"]),
+                        float(bag_est.get("second_bag_fee") or bag_est["first_bag_fee"]),
+                        str(bag_est.get("policy_url") or ""),
+                        "cached_history",
+                    )
         except (KeyError, ValueError, TypeError):
             continue
 
+    # Count unique active route_keys for quota-aware throttling
+    active_key_set: set[str] = set()
+    for configured_route in route_rows:
+        if configured_route.get("is_paused") or is_route_expired(configured_route):
+            continue
+        u_settings = settings_by_user.get(configured_route.get("user_id")) or {}
+        curr = u_settings.get("currency") or "CAD"
+        for r in expand_routes(configured_route):
+            active_key_set.add(build_route_key(r, curr))
+
+    searches_left = get_serpapi_searches_left()
+    min_interval_hours = compute_min_check_interval_hours(searches_left, len(active_key_set), now=now_utc)
+    if searches_left is not None:
+        if min_interval_hours is None:
+            print(
+                f"[Warn] SerpApi quota exhausted (0 searches left for {len(active_key_set)} active route(s)); "
+                "skipping flight fetches until quota resets."
+            )
+            seed_popular_routes_via_travelpayouts(client, currency="CAD")
+            return
+        print(
+            f"[Info] SerpApi quota: {searches_left} left, {len(active_key_set)} active route(s) -> "
+            f"min check interval: {min_interval_hours}h"
+        )
+
     quote_cache: dict[str, Optional[FlightQuote]] = {}
     extra_cache: dict = {}
-    bag_cache: dict = {}
     alerts_by_user: dict[str, list[str]] = {}
 
     for configured_route in route_rows:
@@ -1363,11 +1544,38 @@ def run_supabase_mode(supabase_url: str, service_role_key: str):
         currency = user_settings.get("currency") or "CAD"
         min_points = max(2, int(user_settings.get("min_data_points_for_sd") or 14))
         fallback_discount_pct = float(user_settings.get("fallback_discount_pct") or 10)
-        extra_estimates = resolve_extra_legs(configured_route, currency, extra_cache)
+        extra_estimates: Optional[list[dict]] = None
 
         for route in expand_routes(configured_route):
             route_key = build_route_key(route, currency)
             past_prices = history_by_key.get(route_key, [])
+
+            # Quota auto-throttle: skip if checked recently within min_interval_hours
+            last_dt = last_checked_by_key.get(route_key)
+            if (
+                min_interval_hours
+                and min_interval_hours > 0
+                and last_dt is not None
+                and (now_utc - last_dt) < timedelta(hours=min_interval_hours)
+            ):
+                hours_ago = (now_utc - last_dt).total_seconds() / 3600.0
+                print(
+                    f"[Info] Quota-throttling '{route.get('name')}': checked {hours_ago:.1f}h ago "
+                    f"(min interval {min_interval_hours}h)"
+                )
+                continue
+
+            if extra_estimates is None:
+                reused = _reuse_cached_extra_legs(
+                    configured_route,
+                    last_details_by_key.get(route_key),
+                    last_dt,
+                    now_utc,
+                )
+                if reused is not None:
+                    extra_estimates = reused
+                else:
+                    extra_estimates = resolve_extra_legs(configured_route, currency, extra_cache)
 
             if route_key not in quote_cache:
                 quote = fetch_lowest_price(route, currency=currency)

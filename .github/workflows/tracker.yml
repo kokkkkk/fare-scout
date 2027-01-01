@@ -2,7 +2,8 @@ name: Flight Price Tracker
 
 on:
   schedule:
-    - cron: "0 2,14 * * *"
+    # Once daily at 9 AM EST / 10 AM EDT (keeps monthly SerpApi free tier well within budget)
+    - cron: "0 14 * * *"
   workflow_dispatch: 
 
 permissions:
